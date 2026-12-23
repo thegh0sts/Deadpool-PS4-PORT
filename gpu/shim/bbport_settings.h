@@ -21,25 +21,25 @@ enum Preset : int { NativeAA = 0, Quality, Balanced, Performance, UltraPerforman
 enum DebugView : int { DebugNone = 0, DebugReactive = 1, DebugMotion = 2, DebugViewCount };
 enum class MenuLanguage { English, Russian, Spanish };
 
-/// Game effects switched by the community patches at start (patches.py EFFECTS): ini key,
-/// menu label, default (the game's own behaviour).
+/// deadpool-port: the game's own effects, switched live (bbport_overlay.cpp ApplyGameEffects):
+/// UE3's GSystemSettings (image+0x2620638) keeps each as a 4-byte UBOOL the renderer reads every
+/// frame (FSystemSettings::LoadFromIni at image+0x1ba330 lists them). Off writes 0 there; on puts
+/// back the game's own value. ini key, menu label, default (the game's own), field offset.
 struct Effect {
     const char* key;
     const char* label;
     const char* label_ru;
     bool default_on;
+    unsigned offset;
 };
 inline constexpr Effect Effects[] = {
-    {"effect_chromatic_aberration", "Chromatic aberration", "Хроматическая аберрация", true},
-    {"effect_dof", "Depth of field (DoF)", "Глубина резкости (DoF)", true},
-    {"effect_motion_blur", "Motion blur", "Размытие в движении", true},
-    {"effect_ssao", "Ambient occlusion (SSAO)", "Затенение SSAO", true},
-    {"effect_game_aa", "Game's own anti-aliasing", "Собственное сглаживание игры", true},
-    {"effect_dynamic_shadows", "Shadows from dynamic lights", "Тени от динамических источников", true},
-    {"effect_ssr", "Screen-space reflections (not in original game)", "Отражения SSR (не было в игре)", false},
-    {"skip_intro", "Skip startup intros", "Пропуск заставок при запуске", false},
-    {"debug_camera", "Free camera (Cross + L3)", "Свободная камера (Cross + L3)", false},
-    {"debug_menu", "Debug menu (requires font files)", "Debug menu (нужны файлы шрифтов)", false},
+    {"effect_motion_blur", "Motion blur", "Размытие в движении", true, 0x34},
+    {"effect_dof", "Depth of field", "Глубина резкости", true, 0x38},
+    {"effect_ssao", "Ambient occlusion", "Затенение (AO)", true, 0x3c},
+    {"effect_game_aa", "Game's own anti-aliasing (FXAA)", "Собственное сглаживание игры (FXAA)", true, 0x44},
+    {"effect_bloom", "Bloom (glow around lights)", "Свечение (bloom)", true, 0x50},
+    {"effect_distortion", "Heat haze and distortion", "Искажения (жар)", true, 0x58},
+    {"effect_lens_flares", "Lens flares", "Блики объектива", true, 0x60},
 };
 inline constexpr int EffectCount = int(sizeof(Effects) / sizeof(Effects[0]));
 /// SacredFire: game patches (patches/*.xml), selected by these bbport.ini keys and compiled into

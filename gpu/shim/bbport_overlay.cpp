@@ -77,6 +77,7 @@ float ProcessorLoad(); // bbport_counter.cpp
 
 extern "C" void runtime_restart(void); // bb-probe (probe.c)
 extern "C" void runtime_fov_set(int percent); // runtime_fov.c
+extern "C" uintptr_t runtime_probe_image(uint64_t* size); // probe.c
 
 namespace BbOverlay {
 
@@ -875,6 +876,11 @@ void Menu() {
     ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem(BbSettings::MenuText("Game", "Игра"))) {
+    MenuSection(BbSettings::MenuText("Effects", "Эффекты"));
+    for (int e = 0; e < BbSettings::EffectCount; ++e) {
+        Checkbox(BbSettings::MenuText(BbSettings::Effects[e].label, BbSettings::Effects[e].label_ru), s.effects[e]);
+    }
+    Hint(BbSettings::MenuText("The game's own effects. Apply at once.", "Собственные эффекты игры. Сразу."));
     if (BbSettings::GamePatchCount > 0) {
     MenuSection(BbSettings::MenuText("Game patches (restart required)", "Патчи игры (после перезапуска)"));
     for (int g = 0; g < BbSettings::GamePatchCount; ++g) {
@@ -1049,9 +1055,6 @@ void Menu() {
     bool restart =
         s.object_motion != s.startup_object_motion || s.model_lod != s.startup_model_lod ||
         s.live_resolution != s.startup_live_resolution || BbSettings::ResolutionNeedsRestart();
-    for (int e = 0; e < BbSettings::EffectCount; ++e) {
-        restart |= s.effects[e] != s.startup_effects[e];
-    }
     for (int g = 0; g < BbSettings::GamePatchCount; ++g) {
         restart |= s.game_patches[g] != s.startup_game_patches[g];
     }
@@ -1470,6 +1473,53 @@ bool CapturesInput() {
     return menu_open || prompt_active;
 }
 
+// deadpool-port: BbSettings::Effects into UE3's GSystemSettings, every present (the game may load its
+// settings again, on a level change). CUSA03528 01.00 only: the code that names the object and the
+// first field is checked first. Off: 0. On again: the last value the game had there.
+static void ApplyGameEffects() {
+    constexpr uint64_t Object = 0x2620638, ExecLea = 0x10c2ac, MotionBlurLea = 0x1ba41c;
+    static int state = 0;  // 0 not checked, 1 found, -1 not this build
+    static unsigned char* object = nullptr;
+    static uint32_t game_value[BbSettings::EffectCount];
+    static bool forced[BbSettings::EffectCount];
+    if (state == 0) {
+        state = -1;
+        uint64_t size = 0;
+        auto* image = reinterpret_cast<unsigned char*>(runtime_probe_image(&size));
+        static const unsigned char lea_rdi[] = {0x48, 0x8d, 0x3d}, motion_blur[] = {0x48, 0x8d, 0x47, 0x2c};
+        int32_t disp = 0;
+        if (image && size > Object + 0x100 && !std::memcmp(image + ExecLea, lea_rdi, 3) &&
+            !std::memcmp(image + MotionBlurLea, motion_blur, 4)) {
+            std::memcpy(&disp, image + ExecLea + 3, 4);
+            if (ExecLea + 7 + int64_t(disp) == int64_t(Object)) {
+                object = image + Object;
+                state = 1;
+                for (int e = 0; e < BbSettings::EffectCount; ++e) game_value[e] = 1;
+            }
+        }
+        std::printf("Effects: %s\n", state == 1 ? "the game's settings found (GSystemSettings at image+0x2620638)"
+                                                 : "the game's settings were not found; effect switches do nothing");
+    }
+    if (state != 1) return;
+    auto& s = BbSettings::Get();
+    for (int e = 0; e < BbSettings::EffectCount; ++e) {
+        auto* field = reinterpret_cast<volatile uint32_t*>(object + BbSettings::Effects[e].offset);
+        const uint32_t now = *field;
+        if (!s.effects[e]) {
+            if (now) {
+                if (now <= 1) game_value[e] = now;
+                *field = 0;
+                if (!forced[e]) std::printf("Effects: %s off\n", BbSettings::Effects[e].key);
+            }
+            forced[e] = true;
+        } else if (forced[e]) {
+            *field = game_value[e];
+            forced[e] = false;
+            std::printf("Effects: %s back to the game's %u\n", BbSettings::Effects[e].key, game_value[e]);
+        }
+    }
+}
+
 void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     // Present interval for the FPS readout (measured also while nothing is drawn).
     const auto now = std::chrono::steady_clock::now();
@@ -1481,6 +1531,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
         frame_time_next = (frame_time_next + 1) % frame_times.size();
     }
     runtime_fov_set(BbSettings::Get().fov);  // the menu's slider, live (a store only when it changed)
+    ApplyGameEffects();
     if (!Visible()) {
         return;
     }

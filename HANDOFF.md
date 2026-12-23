@@ -297,3 +297,20 @@ reads half of it. Both M00 and M11 come from that tan, so the view widens in bot
 (Hor+ unchanged). Cameras with a constrained aspect ratio take their own branch at 16:9 (not
 scaled); wider than 16:9 they share this path (patches.py's jmp), so cutscenes follow it there.
 The log says `FOV: camera FOV at image+0x2dc4fb, N%`. Not built on Windows here: untested.
+
+## The game's effects, switched live (2026-12-23)
+
+UE3's GSystemSettings is at image+0x2620638 (the console's SCALE handler FSystemSettings::Exec at
+image+0x1bc900 is called with it, image+0x10c2ac). FSystemSettings::LoadFromIni (image+0x1ba330)
+names each setting with the address of its 4-byte UBOOL (FSystemSettingsData at object+8):
+DynamicShadows +0x24, MotionBlur +0x34, DepthOfField +0x38, AmbientOcclusion +0x3c,
+AmbientOcclusionHistory +0x40, FXAA +0x44, Bloom +0x50, QualityBloom +0x54, Distortion +0x58,
+LensFlares +0x60, FogVolumes +0x64, CascadedShadows +0x68 (object offsets). The renderer checks them
+as it builds each frame's post-process, so BbSettings::Effects (bbport.ini effect_motion_blur,
+effect_dof, effect_ssao, effect_game_aa, effect_bloom, effect_distortion, effect_lens_flares; the old
+CTR list is gone) are written there by bbport_overlay.cpp ApplyGameEffects every present: off = 0,
+on again = the game's last value. The code at image+0x10c2ac and +0x1ba41c is checked first (this
+build only). Menus: the port's in-game menu, Game > Effects; the new launcher, Graphics > Effects.
+Untested on Windows. In the 2560x1080 gameplay capture the post chain is: #38 copy, #39 1280x540
+downsample, #40/#46 640x270 (DOF with depth, bloom), separable blurs, #52 DOF gather, #53 the final
+tonemap into the LDR target.

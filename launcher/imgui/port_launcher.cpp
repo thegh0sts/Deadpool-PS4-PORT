@@ -377,6 +377,17 @@ constexpr int kFpsNormal = 1;
 const char* const kFovNames[] = {"70%", "75%", "80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%"};
 const char* const kFovIds[] = {"70", "75", "80", "85", "90", "95", "100", "105", "110", "115", "120", "125", "130"};
 constexpr int kFovNormal = 6;
+// bbport.ini effect_*: the game's own effects, which the game applies live (gpu/shim BbSettings::Effects).
+struct GameEffect { const char* key; const char* title; const char* hint; const char* about; };
+const GameEffect kEffects[] = {
+    {"effect_motion_blur", "Motion blur", "Blur on fast moves and turns.", "The blur on fast camera turns and quick moves. Off keeps every frame sharp."},
+    {"effect_dof", "Depth of field", "Blurs what is far from the focus.", "The blur on what is far from where the camera focuses, mostly in close-ups and cutscenes."},
+    {"effect_ssao", "Ambient occlusion", "Soft shadows in corners and creases.", "The soft darkening where surfaces meet. Off is a little faster and flatter."},
+    {"effect_game_aa", "Game's anti-aliasing", "The game's own FXAA edge smoothing.", "The game's own FXAA, which smooths edges and softens the picture a little. FSR 1.0 works with it on or off."},
+    {"effect_bloom", "Bloom", "The glow around bright lights.", "The glow around lights and bright surfaces."},
+    {"effect_distortion", "Heat haze", "Shimmer from heat, explosions and portals.", "The shimmer and warping from heat, explosions and similar effects."},
+    {"effect_lens_flares", "Lens flares", "Streaks from lights in view.", "The flares and streaks bright lights leave across the camera."},
+};
 // launcher.ini present_mode -> BB_PRESENT_MODE.
 const char* const kPresentNames[] = {"Mailbox", "VSync", "VSync relaxed", "Immediate"};
 const char* const kPresentIds[] = {"Mailbox", "Fifo", "FifoRelaxed", "Immediate"};
@@ -1428,6 +1439,7 @@ public:
         const std::string box = PortValue(places_.data, "fps_box");
         if (!box.empty()) fps_box_ = std::clamp((std::atoi(box.c_str()) + 10) / 20, 0, Count(kFpsBoxNames) - 1);
         ListMonitors();
+        for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
         LoadPageArt();
         // The port has no updater (scripts/self_update.py): the version button opens the releases page.
         if (!IsFile(Join(Join(places_.root, "scripts"), "self_update.py"))) update_.state = UpdateCheck::Failed;
@@ -2135,6 +2147,9 @@ private:
             SliderRow("FPS limit", "Gameplay runs up to this; the main menu stays at 30.", &settings_.fps, kFpsNames, Count(kFpsNames), normal.fps);
             SliderRow("Present mode", "VSync never tears; Immediate has the least delay.", &settings_.present, kPresentNames, Count(kPresentNames), normal.present);
             SwitchRow("Background shaders", "Fewer hitches when an effect is first seen. Experimental.", &settings_.async);
+            Head("Effects");
+            for (size_t e = 0; e < std::size(kEffects); ++e)
+                if (SwitchRow(kEffects[e].title, kEffects[e].hint, &effects_[e], true)) SetPortValue(places_.data, kEffects[e].key, effects_[e] ? "1" : "0");
             Head("Camera");
             SliderRow("Field of view", "How much of the world the camera shows.", &settings_.fov, kFovNames, Count(kFovNames), normal.fov);
         } else if (tab == 2) {
@@ -2218,6 +2233,7 @@ private:
             settings_.render = normal.render; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
             settings_.monitor = 0; settings_.monitor_name.clear(); settings_.fps = normal.fps; settings_.present = normal.present; settings_.async = normal.async;
             settings_.fov = normal.fov;
+            for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
         } else if (tab == 2) {
             settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language;
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
@@ -2338,6 +2354,7 @@ private:
             {"Shader cache", "Rebuilds the game's shaders at the next start, so it stutters at first. Use it once if the picture looks broken after an update."},
             {"Data folder", "The port's own folder: your settings, profiles, saves, trophies and shader cache."}};
         for (const auto& a : about) if (title == a[0]) return a[1];
+        for (const auto& e : kEffects) if (title == e.title) return e.about;
         return "";
     }
     // The card that explains: the setting pointed at, or what the tab shows on its own. Its height
@@ -2927,6 +2944,7 @@ private:
     Trophies trophies_;
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
+    bool effects_[std::size(kEffects)] = {};  // bbport.ini effect_*, written as they change
     float page_art_w_ = 1, page_art_h_ = 1;
     std::string pictures_game_, key_error_;
     char key_edit_[80] = "", find_[48] = "";
