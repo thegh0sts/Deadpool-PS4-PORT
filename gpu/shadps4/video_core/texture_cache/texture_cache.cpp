@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <filesystem>
+#include <unordered_set>
 #include <xxhash.h>
 
 #include "bbport_toggles.h"
@@ -937,6 +939,37 @@ void TextureCache::RefreshStencil(Image& depth_image) {
     runtime.UploadStencil(&depth_image, buffer, offset, pitch, width, height);
 }
 
+// deadpool-port: BB_DUMP_TEXTURES=<folder>: each small block-compressed 2D texture the game uploads
+// (both sides up to 256: menu and HUD pictures, the button icons among them), once per content,
+// as <folder>/<xxh3 of its guest bytes>.tex: a text line "w h vkformat tile pitch mips size", then
+// the guest bytes as they are in memory (tiled). For finding the PlayStation button pictures.
+static void DumpSmallTexture(const ImageInfo& info) {
+    static const char* folder = std::getenv("BB_DUMP_TEXTURES");
+    if (!folder || !*folder || !info.props.is_block || info.size.width > 256 || info.size.height > 256 ||
+        info.resources.layers != 1 || info.props.is_volume || !info.guest_size || info.guest_size > (1u << 20)) {
+        return;
+    }
+    static std::mutex mutex;
+    static std::unordered_set<u64> seen;
+    const auto* bytes = std::bit_cast<const u8*>(info.guest_address);
+    const u64 hash = XXH3_64bits(bytes, info.guest_size);
+    std::scoped_lock lock{mutex};
+    if (!seen.insert(hash).second || seen.size() > 4000) {
+        return;
+    }
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    const std::string path = fmt::format("{}/{:016x}.tex", folder, hash);
+    if (FILE* f = std::fopen(path.c_str(), "wb")) {
+        const std::string head = fmt::format("{} {} {} {} {} {} {}\n", info.size.width, info.size.height,
+                                             vk::to_string(info.pixel_format), u32(info.tile_mode), info.pitch,
+                                             info.resources.levels, info.guest_size);
+        std::fwrite(head.data(), 1, head.size(), f);
+        std::fwrite(bytes, 1, info.guest_size, f);
+        std::fclose(f);
+    }
+}
+
 void TextureCache::RefreshImage(Image& image) {
     WatchImage(image, "refresh entered");
     if (False(image.flags & ImageFlagBits::Dirty) || image.info.num_samples > 1) {
@@ -1015,6 +1048,7 @@ void TextureCache::RefreshImage(Image& image) {
             window_start = now;
         }
     }
+    DumpSmallTexture(image.info);
     BbStats::image_upload_bytes.fetch_add(image.info.guest_size, std::memory_order_relaxed);
     boost::container::small_vector<vk::BufferImageCopy, 14> image_copies;
     for (u32 m = 0; m < num_mips; m++) {
