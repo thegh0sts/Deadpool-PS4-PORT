@@ -51,7 +51,8 @@ Windows (MSYS2 CLANG64): see [packaging/windows/README.md](packaging/windows/REA
 git clone --recursive https://github.com/thegh0sts/Deadpool-PS4-PORT.git
 cd Deadpool-PS4-PORT
 bash build.sh                         &:: in the MSYS2 CLANG64 shell
-out\Deadpool-PS4-PORT.exe             &:: the launcher; or: set BB_GAME_DIR=... & python run.py
+out\Deadpool-PS4-PORT.exe             &:: opens the launcher (out\DeadpoolLauncher.exe); --classic: the old one
+                                      &:: or: set BB_GAME_DIR=... & python run.py
 ```
 
 Linux (Vulkan 1.3, SDL3; `shell.nix` lists the build dependencies):
@@ -85,7 +86,7 @@ the runtime does not serve yet (a static estimate; the built loader's `--list-im
 | `scripts/` | Preparation of the game image, module linking, game check, patch compiler, mods |
 | `gpu/` | Renderer library: vendored shadPS4 video core (`gpu/VENDOR.txt`) with bbport's and SacredFire's changes, shims, ImGui menu |
 | `patches/` | shadPS4/GoldHEN XML patches for the game (none yet) |
-| `launcher/` | The Windows launcher (`launcher/windows`, Deadpool-PS4-PORT.exe) and the GTK4 launcher for Linux |
+| `launcher/` | The launcher (`launcher/imgui`, DeadpoolLauncher.exe, from the NHL ports'), the old Windows launcher that starts the game (`launcher/windows`, Deadpool-PS4-PORT.exe) and the GTK4 launcher for Linux |
 | `packaging/` | Windows portable package, Nix package and AppImage |
 | `tools/` | Developer tools: import names, the import check, scripted runs, GPU checks |
 | `tests/` | Loader, runtime, patch, game-check and renderer tests |

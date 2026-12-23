@@ -185,3 +185,31 @@ opens (`<name>_m.xxx`): `UI_FrontEnd_m`, `UI_FrontEnd_xtra_m` and the menu's bac
 `UI_Centerpiec_ART_m` are the menu; other `UI_` maps (death, challenge screens) change nothing; any
 other map is gameplay. The log says `FPS auto: ...` on each switch. The pause menu is fine unlocked (tested). Untested: the in-game frame pacing of cutscenes. Other modes: `uncap` (always
 unlocked), `60` (illusion's flip-rate patch), `30`.
+
+## Launcher and FPS counter from NHL 19 (2026-12-23, not built on Windows yet)
+
+The NHL 19 port's launcher (`launcher/imgui/nhl_launcher.cpp`, v0.4.5: tabs across the top, Play bar,
+profiles, Trophies, Saves) is `launcher/imgui/port_launcher.cpp` here, with `game.h` and its fonts. One
+theme: the old launcher's black, red #D7262E and white, always dark (no theme picker, no light mode,
+no Appearance tab). No Online, no player name, no update folder, no Add to Steam.
+
+- `bin\DeadpoolLauncher.exe` (target `deadpool-launcher`, SDL3 + ImGui, links bin\SDL3.dll).
+  `Deadpool-PS4-PORT.exe` with no arguments opens it (the old window if it's missing or won't start);
+  `--classic` (and `--tab`) is the old window; `--play` is the new launcher's Play: the old launcher's
+  StartGame without a window, exit code = the game's. Buttons, keys, the DLC list and patches stay in
+  the old window ("Open the old launcher").
+- Settings: launcher.ini (game_dir, screen_size, display, present_mode, gamepad, gamepad_name, language,
+  pad_deadzone*, pad_center_cal, save_log, dlc) and bbport.ini (`kPortKeys`: output_size, temporal,
+  fps_limit, fullscreen, async_pipelines; port.1 mirrors gamepad), read into one Ini and written back
+  per file, other lines kept. Custom dead zones from the old launcher are kept until a slider moves.
+  Its own file: launcher-ui.ini (profile=); profiles in `profiles\<name>.ini`.
+- Trophies: unlocks from `user\trophies\CUSA03528\unlocked.txt`; the key from bbport.ini, launcher.ini
+  (`trophy_key`), keys.json. It doesn't write trophies.tsv (the old launcher does, for the in-game names).
+- Checked on Linux: compiles with -Wall -Wextra against SDL 3.2.26, offscreen screenshots of every page,
+  and the save round trip (`BB_LAUNCHER_SAVE=1`). The old launcher's `--play` / `--classic` change is
+  Win32 code not compiled here.
+
+FPS counter: `gpu/shim/bbport_counter.{h,cpp}` and `FpsCounter` in `bbport_overlay.cpp`, as NHL 19's,
+accent red. `fps_box` (0-100, default 80) in bbport.ini, slider in the in-game menu and the launcher.
+Render height = the picture's height (Deadpool draws at its screen size); `FSR 1.0` / `BILINEAR` from
+`fsr_pass.cpp`.

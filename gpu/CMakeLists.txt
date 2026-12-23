@@ -196,9 +196,12 @@ set_source_files_properties(third_party/imgui/imgui.cpp third_party/imgui/imgui_
     third_party/imgui/backends/imgui_impl_vulkan.cpp PROPERTIES
     COMPILE_OPTIONS "-fvisibility=hidden;-fvisibility-inlines-hidden")
 target_compile_definitions(bbgpu PRIVATE IMGUI_IMPL_VULKAN_NO_PROTOTYPES
-    BB_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf")
+    BB_FONT_PATH="${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf"
+    BB_COUNTER_FONT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../launcher/imgui/fonts")
+# The fonts are assembled into the object (.incbin): a changed font rebuilds it.
+file(GLOB BB_COUNTER_FONTS ${CMAKE_CURRENT_SOURCE_DIR}/../launcher/imgui/fonts/*.ttf)
 set_source_files_properties(shim/bbport_overlay.cpp PROPERTIES
-    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf")
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/fonts/DejaVuSans.ttf;${BB_COUNTER_FONTS}")
 target_include_directories(bbgpu PRIVATE shim shadps4 ${SHADER_INCLUDE} third_party/gcn/include third_party/half/include)
 target_compile_definitions(bbgpu PRIVATE BOOST_ASIO_STANDALONE NDEBUG)
 target_compile_options(bbgpu PRIVATE -Wno-deprecated-declarations -Wno-missing-field-initializers)
@@ -262,6 +265,22 @@ if (WIN32)
     target_link_options(port-launcher PRIVATE -static -municode -s)
     target_link_libraries(port-launcher PRIVATE d3d11 dxgi d3dcompiler dwmapi ole32 shell32 uuid windowscodecs bcrypt)
     set_target_properties(port-launcher PROPERTIES OUTPUT_NAME Deadpool-PS4-PORT INTERPROCEDURAL_OPTIMIZATION OFF)
+    # The new launcher (bin\DeadpoolLauncher.exe, launcher/imgui, from the NHL ports'): SDL3 + Dear ImGui,
+    # the libraries the game uses (bin\SDL3.dll). Deadpool-PS4-PORT.exe opens it; its Play runs
+    # Deadpool-PS4-PORT.exe --play.
+    set(BB_LAUNCHER_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../launcher/imgui)
+    add_executable(deadpool-launcher WIN32 ${BB_LAUNCHER_SRC}/port_launcher.cpp
+        third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp third_party/imgui/imgui_tables.cpp
+        third_party/imgui/imgui_widgets.cpp third_party/imgui/backends/imgui_impl_sdl3.cpp
+        third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp ../packaging/windows/launcher.rc)
+    target_include_directories(deadpool-launcher PRIVATE ${BB_LAUNCHER_SRC} third_party/imgui third_party/imgui/backends)
+    target_link_libraries(deadpool-launcher PRIVATE PkgConfig::SDL3)
+    # Its version: bin\VERSION (the package) or out\VERSION (build.sh writes it).
+    target_compile_definitions(deadpool-launcher PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN BB_FONT_DIR="${BB_LAUNCHER_SRC}/fonts")
+    # The fonts are assembled into the program (.incbin): a changed font rebuilds it.
+    file(GLOB BB_LAUNCHER_FONTS ${BB_LAUNCHER_SRC}/fonts/*.ttf)
+    set_source_files_properties(${BB_LAUNCHER_SRC}/port_launcher.cpp PROPERTIES OBJECT_DEPENDS "${BB_LAUNCHER_FONTS}")
+    set_target_properties(deadpool-launcher PROPERTIES OUTPUT_NAME DeadpoolLauncher INTERPROCEDURAL_OPTIMIZATION OFF)
 endif()
 
 # Explicit test targets; neither launches the game nor needs a Vulkan device.

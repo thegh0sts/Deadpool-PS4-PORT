@@ -64,6 +64,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.debug_view = std::clamp(i, 0, DebugViewCount - 1);
     } else if (key == "show_fps") {
         v.show_fps = i != 0;
+    } else if (key == "fps_box") {
+        v.fps_box = std::clamp(i, 0, 100);
     } else if (key == "fps_limit") {
         v.fps_limit = std::clamp(i, 0, 1000);
     } else if (key == "framegen_motion") {
@@ -349,6 +351,7 @@ void Save() {
     put("reactive_max", fixed(v.reactive_max, 2));
     put("debug_view", std::to_string(v.debug_view.load()));
     put("show_fps", flag(v.show_fps));
+    put("fps_box", std::to_string(v.fps_box.load()));
     put("fps_limit", std::to_string(v.fps_limit.load()));
     put("framegen", FrameGenNames[std::clamp(v.framegen.load(), 0, FrameGenCount - 1)]);
     put("framegen_motion", v.framegen_motion ? "game" : "flow");

@@ -141,8 +141,12 @@ def third_party(dlls, python=None, dlss=False):
               'Q2RTX project from AMD-published FSR 4 source (MIT, Copyright (c) 2025 Advanced',
               'Micro Devices, Inc.; see fsr4_shaders\\LICENSE-FSR4-v07.txt), run through',
               'https://github.com/FireBurn/FSR-Vulkan (MIT).', '']
-    lines += ['The launcher (Deadpool-PS4-PORT.exe) and sacredfire.exe include Dear ImGui (MIT,',
-              'https://github.com/ocornut/imgui) and the other libraries listed in the repository.', '']
+    lines += ['The launchers (Deadpool-PS4-PORT.exe, bin\\DeadpoolLauncher.exe) and sacredfire.exe include',
+              'Dear ImGui (MIT, https://github.com/ocornut/imgui) and the other libraries listed in the',
+              'repository.', '']
+    lines += ['bin\\DeadpoolLauncher.exe and the FPS counter in sacredfire.exe include the fonts Inter',
+              '(https://github.com/rsms/inter) and Barlow Condensed (https://github.com/jpt/barlow), both',
+              'under the SIL Open Font License 1.1: licenses\\OFL-Inter.txt, licenses\\OFL-BarlowCondensed.txt.', '']
     lines += ['The game files are not included and are not covered by any of these licenses.',
               'Not affiliated with Sony, Activision or Beenox.', '']
     return '\r\n'.join(lines)
@@ -211,7 +215,8 @@ def main():
                 sys.exit(f'{f} not found (dlss_bridge\\build.bat builds the bridge)')
     exe, caps = ROOT / 'out' / 'sacredfire.exe', ROOT / 'out' / 'bb-gpu-capabilities.exe'
     launcher = ROOT / 'out' / LAUNCHER
-    for f in (exe, caps, launcher):
+    new_launcher = ROOT / 'out' / 'DeadpoolLauncher.exe'  # launcher/imgui: Deadpool-PS4-PORT.exe opens it
+    for f in (exe, caps, launcher, new_launcher):
         if not f.is_file():
             sys.exit(f'{f} not found: build with build.sh first')
     folder = a.dist / NAME
@@ -222,9 +227,10 @@ def main():
         (folder / sub).mkdir(parents=True)
     shutil.copy2(exe, folder / 'bin')
     shutil.copy2(caps, folder / 'bin')
+    shutil.copy2(new_launcher, folder / 'bin')
     version = a.version and f'{a.version}-windows' or (ROOT / 'out' / 'VERSION').read_text().strip()
     (folder / 'bin' / 'VERSION').write_text(version + '\n')
-    dlls = closure([exe, caps])
+    dlls = closure([exe, caps, new_launcher])
     for path in dlls.values():
         shutil.copy2(path, folder / 'bin')
     if dlss_files:
@@ -234,6 +240,9 @@ def main():
         shutil.copy2(a.dlss_sdk / 'LICENSE.txt', folder / 'licenses' / 'NVIDIA-DLSS-SDK-LICENSE.txt')
         write_text(folder / 'licenses' / 'dlss-bridge-LICENSE.txt',
                    (ROOT / 'dlss_bridge' / 'LICENSE.txt').read_text(encoding='utf-8'))
+    (folder / 'licenses').mkdir(exist_ok=True)
+    for ofl in ('OFL-Inter.txt', 'OFL-BarlowCondensed.txt'):
+        write_text(folder / 'licenses' / ofl, (ROOT / 'launcher' / 'imgui' / 'fonts' / ofl).read_text(encoding='utf-8'))
     shutil.copy2(launcher, folder)
     python = bundle_python(folder, a.dist / 'pycache')
     bundle_iced_x86(folder, a.dist / 'pycache')

@@ -4325,6 +4325,46 @@ void LoadArt(HWND hwnd) {
     }
 }
 
+// --play: the new launcher's Play. The settings as this window would use them, the game started
+// as its Play button does, and waited for; the game's log is in last_run.log as always.
+int PlayWithoutWindow() {
+    LoadState();
+    App& a = g_app;
+    if (a.probe.joinable()) a.probe.join();
+    if (!a.python) {
+        MessageBoxW(nullptr, L"Python was not found: unpack the whole release again.", L"Deadpool PS4 Port", MB_ICONERROR);
+        return 1;
+    }
+    if (a.game_info.kind != Kind::Complete) {
+        MessageBoxW(nullptr, L"The game folder is not set or not complete: choose it in the launcher.", L"Deadpool PS4 Port",
+                    MB_ICONERROR);
+        JoinWorker();
+        return 1;
+    }
+    StartGame();  // joins the folder check first
+    JoinWorker(); // the log reader ends when the game does
+    if (a.job_object) CloseHandle(a.job_object);
+    if (a.process) CloseHandle(a.process);
+    return int(a.exit_code);
+}
+
+// The new launcher, beside sacredfire.exe (bin\ in the package, out\ in a source build).
+bool OpenNewLauncher() {
+    const fs::path root = FindRoot();
+    std::error_code ec;
+    const fs::path bin = fs::is_directory(root / L"bin", ec) ? root / L"bin" : root / L"out";
+    const fs::path exe = bin / L"DeadpoolLauncher.exe";
+    if (!fs::is_regular_file(exe, ec)) return false;
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    PROCESS_INFORMATION pi{};
+    std::wstring cmd = Quote(exe.wstring());
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, root.c_str(), &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 #ifdef LAUNCHER_SELFTEST
     // Test build only (CMake never defines it): file operations without the window.
@@ -4382,15 +4422,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 #endif
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     // --tab <play|settings|controls|patches|saves|dlc|tools>: the tab to open first (shortcuts, docs).
+    // --play: start the game with the saved settings, no window (the new launcher's Play), and end
+    // with its exit code. --classic: this window. Without either, the new launcher
+    // (bin\DeadpoolLauncher.exe, launcher/imgui) opens; this window when it is missing or won't start.
     static std::string first_tab;
+    bool play = false, classic = false;
     {
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        for (int i = 1; argv && i + 1 < argc; ++i)
-            if (std::wstring(argv[i]) == L"--tab") first_tab = PathText(fs::path(argv[i + 1]));
+        for (int i = 1; argv && i < argc; ++i) {
+            const std::wstring arg = argv[i];
+            if (arg == L"--tab" && i + 1 < argc) first_tab = PathText(fs::path(argv[++i]));
+            else if (arg == L"--play") play = true;
+            else if (arg == L"--classic") classic = true;
+        }
         if (argv) LocalFree(argv);
         if (!first_tab.empty()) g_goto_tab = first_tab.c_str();
+        classic = classic || !first_tab.empty();
     }
+    if (play) return PlayWithoutWindow();
+    if (!classic && OpenNewLauncher()) return 0;
     ImGui_ImplWin32_EnableDpiAwareness();
     const float scale = ImGui_ImplWin32_GetDpiScaleForMonitor(MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY));
 
