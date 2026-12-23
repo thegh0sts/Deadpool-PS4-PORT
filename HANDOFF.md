@@ -144,7 +144,17 @@ CarriedScope ends and restarts the Vulkan query at render pass / command buffer 
 the summed count is written to render backend 0's end word after the GPU finishes
 (SignalAfterGpu). BB_OCCLUSION=0 restores the stand-in.
 
-## Ultrawide 21:9 (first build, untested)
+## Ultrawide 21:9 (parked 2026-12-23)
+
+Parked by the owner. Works: the 3D view at 2560x1080 (Hor+), Output / FSR 1 up to 3440x1440 and
+3840x1600. Not done: menus, HUD and splash videos are stretched across 21:9. Next step when it's picked
+up again: frame captures at 2560x1080 (`BB_CAPTURE_TRIGGER=out/capture_trigger BB_CAPTURE_DIR=out/capture`,
+`touch out/capture_trigger`) of a splash video, the main menu and gameplay with the HUD, to tell the
+final 3D pass from the 2D draws, then draw the 2D ones into a centred 16:9 rectangle (renderer) or
+switch Scaleform to showAll (vtable +0xe0 sets the scale mode: noScale 0, showAll 1, exactFit 2,
+noBorder 3; Stage.scaleMode at image+0xd672f9).
+
+Earlier notes:
 
 Launcher: Settings > Display > "Game resolution" (launcher.ini `screen_size`) sets
 `BB_SCREEN_SIZE` (run.py / run.sh -> scripts/patches.py `--builtin screen_size=WxH`). Offered:
