@@ -380,6 +380,9 @@ constexpr int kFpsNormal = 1;
 const char* const kFovNames[] = {"70%", "75%", "80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%"};
 const char* const kFovIds[] = {"70", "75", "80", "85", "90", "95", "100", "105", "110", "115", "120", "125", "130"};
 constexpr int kFovNormal = 6;
+// bbport.ini trophy_position: where the in-game trophy notice shows (gpu/shim TrophyPositionIds).
+const char* const kTrophyPlaceNames[] = {"Top", "Top left", "Top right", "Bottom", "Bottom left", "Bottom right"};
+const char* const kTrophyPlaceIds[] = {"top", "top_left", "top_right", "bottom", "bottom_left", "bottom_right"};
 // bbport.ini effect_*: the game's own effects, which the game applies live (gpu/shim BbSettings::Effects).
 struct GameEffect { const char* key; const char* title; const char* hint; const char* about; };
 const GameEffect kEffects[] = {
@@ -1454,6 +1457,8 @@ public:
         if (!box.empty()) fps_box_ = std::clamp((std::atoi(box.c_str()) + 10) / 20, 0, Count(kFpsBoxNames) - 1);
         ListMonitors();
         for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
+        trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
+        trophy_place_ = IndexOf(kTrophyPlaceIds, Count(kTrophyPlaceIds), PortValue(places_.data, "trophy_position"), 0);
         LoadPageArt();
         // The port has no updater (scripts/self_update.py): the version button opens the releases page.
         if (!IsFile(Join(Join(places_.root, "scripts"), "self_update.py"))) update_.state = UpdateCheck::Failed;
@@ -2185,6 +2190,10 @@ private:
             if (SwitchRow("FPS counter", "Shows the frame rate while you play.", &show_fps_, true)) SetPortValue(places_.data, "show_fps", show_fps_ ? "1" : "0");
             if (show_fps_ && SliderRow("FPS box opacity", "How solid the box behind the FPS counter is.", &fps_box_, kFpsBoxNames, Count(kFpsBoxNames), kFpsBoxNormal))
                 SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
+            if (SwitchRow("Trophy pop-ups", "A notice in the game when you unlock one.", &trophy_popups_, true))
+                SetPortValue(places_.data, "trophy_popups", trophy_popups_ ? "1" : "0");
+            if (trophy_popups_ && SliderRow("Pop-up position", "Where the trophy notice shows.", &trophy_place_, kTrophyPlaceNames, Count(kTrophyPlaceNames), 0))
+                SetPortValue(places_.data, "trophy_position", kTrophyPlaceIds[trophy_place_]);
             SwitchRow("Detailed logs", "A log with frame statistics each time you play.", &settings_.frame_stats);
             SwitchRow("DLC", "The DLC packs in the port's dlc folder.", &settings_.dlc, true);
             SwitchRow("Skip intro logos", "The legal notice and logos at start.", &settings_.skip_logos, false);
@@ -2261,6 +2270,9 @@ private:
             SetPortValue(places_.data, "show_fps", "1");
             fps_box_ = kFpsBoxNormal;
             SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
+            trophy_popups_ = true, trophy_place_ = 0;
+            SetPortValue(places_.data, "trophy_popups", "1");
+            SetPortValue(places_.data, "trophy_position", kTrophyPlaceIds[0]);
         }
         changed_ = true;
     }
@@ -2380,6 +2392,8 @@ private:
             {"Game folder", "The folder of your own PS4 dump, with eboot.bin in it: " GAME_TITLES "."},
             {"FPS counter", "Shows the frame rate, frame times, the clock, graphics memory, processor load and the picture's size while you play."},
             {"FPS box opacity", "100% is a solid box, 0% only the numbers. In the game, the port's own menu (L3 + R3, or Insert) sets it finer, and you can see it change."},
+            {"Trophy pop-ups", "Shows a notice for a few seconds when the game unlocks a trophy: its picture, grade and name. Off still saves the trophy; the Trophies page lists it. The port's in-game menu has Show a test trophy."},
+            {"Pop-up position", "The middle of the top or bottom edge, or a corner. The notice slides in from that edge."},
             {"Detailed logs", "Keeps a log with frame statistics in the logs folder each time you play. Turn it on to report a problem, then off again."},
             {"DLC", "Off starts the game without the DLC packs in the port's dlc folder. The old launcher lists them and turns them on one by one."},
             {"Skip intro logos", "Skips the legal notice and the High Moon, Activision, Iron Galaxy and Marvel movies at start. The main menu still takes a few seconds to load; the story's movies still play."},
@@ -2977,6 +2991,8 @@ private:
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
     bool effects_[std::size(kEffects)] = {};  // bbport.ini effect_*, written as they change
+    bool trophy_popups_ = true;  // bbport.ini trophy_popups / trophy_position, written as they change
+    int trophy_place_ = 0;
     float page_art_w_ = 1, page_art_h_ = 1;
     std::string pictures_game_, key_error_;
     char key_edit_[80] = "", find_[48] = "";

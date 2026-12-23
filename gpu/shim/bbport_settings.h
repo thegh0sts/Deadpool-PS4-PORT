@@ -41,6 +41,11 @@ inline constexpr Effect Effects[] = {
     {"effect_distortion", "Heat haze and distortion", "Искажения (жар)", true, 0x58},
     {"effect_lens_flares", "Lens flares", "Блики объектива", true, 0x60},
 };
+/// deadpool-port: where the trophy notice shows (bbport.ini trophy_position=<id>).
+inline constexpr const char* TrophyPositionIds[] = {"top", "top_left", "top_right", "bottom", "bottom_left", "bottom_right"};
+inline constexpr const char* TrophyPositionNames[] = {"Top", "Top left", "Top right", "Bottom", "Bottom left", "Bottom right"};
+inline constexpr const char* TrophyPositionNamesRu[] = {"Сверху", "Слева сверху", "Справа сверху", "Снизу", "Слева снизу", "Справа снизу"};
+inline constexpr int TrophyPositionCount = 6;
 inline constexpr int EffectCount = int(sizeof(Effects) / sizeof(Effects[0]));
 /// SacredFire: game patches (patches/*.xml), selected by these bbport.ini keys and compiled into
 /// the executable at start by scripts/patches.py (GAME_PATCH_KEYS); a restart applies a change.
@@ -103,6 +108,8 @@ struct Values {
     std::atomic<int> debug_view{DebugNone};
     std::atomic<bool> show_fps{false};
     std::atomic<int> fov{100};    ///< bbport.ini fov: the camera's field of view, percent of the game's own (runtime_fov.c)
+    std::atomic<bool> trophy_popups{true}; ///< bbport.ini trophy_popups: the notice when a trophy unlocks
+    std::atomic<int> trophy_position{0};   ///< bbport.ini trophy_position: TrophyPositionIds
     std::atomic<int> fps_box{80}; ///< bbport.ini fps_box: the FPS counter box's opacity, 0-100
     /// SacredFire: frames per second the present thread lets through (0: no limit). The 60 FPS
     /// patch lets the game run as fast as the machine goes; 60 is the pace it was made for.

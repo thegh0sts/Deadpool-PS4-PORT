@@ -1029,7 +1029,18 @@ void Menu() {
         Notify(BbSettings::MenuText("Trophy unlocked", "Трофей получен"), BbSettings::MenuText("Test trophy", "Тестовый трофей"),
                BbSettings::MenuText("This is how a trophy shows when you unlock one. Nothing is saved.",
                                     "Так показывается полученный трофей. Ничего не сохраняется."),
-               3, nullptr, 0);
+               3, nullptr, 0, true);
+    }
+    Checkbox(BbSettings::MenuText("Trophy pop-ups", "Уведомления о трофеях"), s.trophy_popups);
+    {
+        int at = std::clamp(s.trophy_position.load(), 0, BbSettings::TrophyPositionCount - 1);
+        const char* names[BbSettings::TrophyPositionCount];
+        for (int t = 0; t < BbSettings::TrophyPositionCount; ++t)
+            names[t] = BbSettings::MenuText(BbSettings::TrophyPositionNames[t], BbSettings::TrophyPositionNamesRu[t]);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+        const bool moved = ImGui::Combo(BbSettings::MenuText("Pop-up position", "Положение уведомления"), &at, names,
+                                        BbSettings::TrophyPositionCount);
+        Store(s.trophy_position, at, moved);
     }
     Checkbox(BbSettings::MenuText("FPS counter in corner", "Счётчик FPS в углу"), s.show_fps);
     if (s.show_fps) {
@@ -1184,9 +1195,18 @@ void NoticeBox(const Notice& n, float age) {
     const float s = base_scale;
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float width = 520.0f * s, icon = 84.0f * s, pad = 14.0f * s;
-    const float y = viewport->WorkPos.y + 22.0f * s - (1.0f - in) * 80.0f * s;
-    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, y), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.0f));
+    // Where the player put it (BbSettings::TrophyPositionIds): an edge's middle or a corner; it slides in
+    // from that edge.
+    const int at = std::clamp(BbSettings::Get().trophy_position.load(), 0, BbSettings::TrophyPositionCount - 1);
+    const bool bottom = at >= 3;
+    const int side = at % 3;  // 0 middle, 1 left, 2 right
+    const float margin = 22.0f * s, slide = (1.0f - in) * 80.0f * s;
+    const float x = side == 0 ? viewport->WorkPos.x + viewport->WorkSize.x * 0.5f
+                  : side == 1 ? viewport->WorkPos.x + margin
+                              : viewport->WorkPos.x + viewport->WorkSize.x - margin;
+    const float y = bottom ? viewport->WorkPos.y + viewport->WorkSize.y - margin + slide : viewport->WorkPos.y + margin - slide;
+    ImGui::SetNextWindowPos(ImVec2(x, y), ImGuiCond_Always,
+                            ImVec2(side == 0 ? 0.5f : side == 1 ? 0.0f : 1.0f, bottom ? 1.0f : 0.0f));
     ImGui::SetNextWindowSize(ImVec2(width, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f * s);
@@ -1453,7 +1473,8 @@ bool Visible() {
 }
 
 void Notify(const std::string& title, const std::string& name, const std::string& detail, int kind,
-            const void* png, size_t png_size) {
+            const void* png, size_t png_size, bool always) {
+    if (!always && !BbSettings::Get().trophy_popups) return;  // still saved and logged by the runtime
     Notice n;
     n.title = title;
     n.name = name;

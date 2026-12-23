@@ -336,3 +336,8 @@ its grade, and its name and text when the launcher has written trophies.tsv with
 key, else "Trophy #N"). The notice now uses the launcher's black and red, and the port's in-game
 menu (General > Other) has "Show a test trophy" to see it. Not yet seen in a real unlock: a
 main-menu-only run logs no "Runtime: trophies:" line (RegisterContext comes later, or not at all).
+Settings (bbport.ini): `trophy_popups=1|0` (off: no notice; the unlock is still saved and logged)
+and `trophy_position=top|top_left|top_right|bottom|bottom_left|bottom_right` (an edge's middle or a
+corner; the notice slides in from that edge). In the port's in-game menu (General > Other: Trophy
+pop-ups, Pop-up position) and the new launcher (Advanced). The test button shows a notice even with
+pop-ups off (Notify's `always`).
