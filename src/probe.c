@@ -789,8 +789,11 @@ int main(int argc, char **argv) {
     if (!isa_table && cpu_missing_sets) { printf("STOP: this CPU lacks %s and no rewrite table matches the image\n", missing); return 20; }
     /* The stubs follow the image in the same low mapping (rel32 jmps reach them). */
     size_t stub_area = isa_table ? round_page(isa_stub_area_size(isa_table)) : 0;
-    image = allocate(round_page(size) + stub_area);
+    /* deadpool-port: one more page after them: the port's own data the image's code reads
+     * through rel32 (runtime_fov.c). */
+    image = allocate(round_page(size) + stub_area + round_page(1));
     unsigned char *stubs = image + round_page(size);
+    unsigned char *port_page = stubs + stub_area;
     image_size = size;
     runtime_guest_image = image;
     if (fread(image, 1, size, f) != size || fgetc(f) != EOF) fail("incorrect memory image size");
@@ -859,6 +862,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (patch_file) apply_patches(patch_file, segments, ns, relocs, nr);
+    runtime_fov_init(image, size, port_page);
 #ifdef _WIN32
     printf("Guest TCB loads redirected to the TEB TLS slot: %" PRIu64 "\n", patch_tcb_loads(segments, ns));
 #endif

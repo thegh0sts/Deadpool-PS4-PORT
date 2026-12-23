@@ -373,6 +373,10 @@ constexpr int kFpsBoxNormal = 4;
 const char* const kFpsNames[] = {"30", "60", "72", "90", "120", "144", "240", "No limit"};
 const char* const kFpsLimits[] = {"30", "60", "72", "90", "120", "144", "240", "0"};
 constexpr int kFpsNormal = 1;
+// bbport.ini fov: the camera's field of view, percent of the game's own (runtime_fov.c).
+const char* const kFovNames[] = {"70%", "75%", "80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%"};
+const char* const kFovIds[] = {"70", "75", "80", "85", "90", "95", "100", "105", "110", "115", "120", "125", "130"};
+constexpr int kFovNormal = 6;
 // launcher.ini present_mode -> BB_PRESENT_MODE.
 const char* const kPresentNames[] = {"Mailbox", "VSync", "VSync relaxed", "Immediate"};
 const char* const kPresentIds[] = {"Mailbox", "Fifo", "FifoRelaxed", "Immediate"};
@@ -404,7 +408,7 @@ int NearestOf(const int* values, int count, int value) {
 
 // The settings of launcher.ini (the Windows launcher's file) and, for the game's own ones, bbport.ini
 // (kPortKeys): the launcher reads both into one Ini and writes each key back to its own file.
-const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines"};
+const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov"};
 bool IsPortKey(const std::string& key) {
     for (const char* k : kPortKeys) if (key == k) return true;
     return false;
@@ -421,6 +425,7 @@ struct Settings {
     int inner_saved = -1, outer_saved = -1, inner_step = -1, outer_step = -1;
     std::string monitor_name;  // Monitor: 0 the primary, else its number in SDL's order (launcher.ini display = BB_DISPLAY), and its name
     int monitor = 0;
+    int fov = kFovNormal;
     bool update_never = true, menu_trace = false, validation = false, dark = true;
     bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true, skip_logos = false;
 
@@ -441,6 +446,7 @@ struct Settings {
         render = RenderOf(ini);
         display = IndexOf(Displays(render).ids, Displays(render).count, ini.Get("output_size"), 0);
         fps = IndexOf(kFpsLimits, Count(kFpsLimits), ini.Get("fps_limit"), kFpsNormal);
+        fov = IndexOf(kFovIds, Count(kFovIds), ini.Get("fov"), kFovNormal);
         present = IndexOf(kPresentIds, Count(kPresentIds), ini.Get("present_mode"), 0);
         // temporal, else the keys of v0.3 test builds before it (fsr1=0 was off); unset is FSR 1.
         const std::string temporal = ini.Get("temporal");
@@ -471,6 +477,7 @@ struct Settings {
         ini.Set("screen_size", kRenderIds[render]);
         ini.Set("output_size", Displays(render).ids[display]);
         ini.Set("fps_limit", kFpsLimits[fps]);
+        ini.Set("fov", kFovIds[fov]);
         ini.Set("present_mode", kPresentIds[present]);
         ini.Set("temporal", kUpscalerIds[upscaler]);
         ini.Set("fullscreen", fullscreen ? "1" : "0");
@@ -1161,7 +1168,7 @@ std::vector<Backup> ListBackups(const std::string& folder) {
 // bbport.ini (kProfileKeys). Picking one copies them into those files, so what runs the game needs to
 // know nothing about profiles. The game folder and Advanced are shared. ----
 const char* const kProfileKeys[] = {"aspect", "screen_size", "output_size", "display", "monitor_name", "fullscreen", "fps_limit", "present_mode", "temporal",
-                                    "async_pipelines", "gamepad", "gamepad_name", "language", "pad_deadzone", "pad_deadzone_outer", "pad_center_cal"};
+                                    "async_pipelines", "fov", "gamepad", "gamepad_name", "language", "pad_deadzone", "pad_deadzone_outer", "pad_center_cal"};
 constexpr size_t kProfileNameMax = 24;
 struct Profile { std::string name; Ini values; };
 // The file name of a profile: its name without what Windows doesn't allow in one.
@@ -2128,6 +2135,8 @@ private:
             SliderRow("FPS limit", "Gameplay runs up to this; the main menu stays at 30.", &settings_.fps, kFpsNames, Count(kFpsNames), normal.fps);
             SliderRow("Present mode", "VSync never tears; Immediate has the least delay.", &settings_.present, kPresentNames, Count(kPresentNames), normal.present);
             SwitchRow("Background shaders", "Fewer hitches when an effect is first seen. Experimental.", &settings_.async);
+            Head("Camera");
+            SliderRow("Field of view", "How much of the world the camera shows.", &settings_.fov, kFovNames, Count(kFovNames), normal.fov);
         } else if (tab == 2) {
             ControllerRow();
             SliderRow("Stick dead zone", "How far a stick moves before the game notices.", &settings_.dead_inner, kDeadNames, Count(kDeadNames), normal.dead_inner);
@@ -2208,6 +2217,7 @@ private:
         if (tab == 0) {
             settings_.render = normal.render; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
             settings_.monitor = 0; settings_.monitor_name.clear(); settings_.fps = normal.fps; settings_.present = normal.present; settings_.async = normal.async;
+            settings_.fov = normal.fov;
         } else if (tab == 2) {
             settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language;
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
@@ -2309,6 +2319,7 @@ private:
             {"Upscaling", "Only matters when the display is larger than the game resolution. FSR 1.0 keeps edges crisp; Bilinear is softer."},
             {"Monitor", "The screen the game opens on. Primary follows your main display. A numbered choice stays with that monitor."},
             {"Fullscreen", "On fills the whole monitor. Off plays in a window."},
+            {"Field of view", "100% is the game's own view. Higher shows more around Deadpool, lower brings the camera in. The port's in-game menu (L3 + R3, or Insert) changes it live."},
             {"FPS limit", "The main menu stays at 30 FPS, as on the PS4: its animations need it. Gameplay and the pause menu run up to this limit."},
             {"Present mode", "VSync never tears but adds a little delay. Mailbox doesn't tear either, with less delay. Immediate has the least delay and may tear."},
             {"Background shaders", "Compiles new shaders while the game keeps running, so there are fewer hitches the first time an effect shows. An effect may then appear a frame late."},

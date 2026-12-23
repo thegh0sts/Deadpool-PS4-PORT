@@ -283,3 +283,17 @@ launchers: Advanced > Skip intro logos, off by default) makes src/runtime_file.c
 report those movies missing (ENOENT), so the game skips them; the log says `Runtime: startup movie
 ... skipped`. Handing out Movies/Blank.bik instead (the first version) cost 2 s of black per movie.
 What stays black after them is the main menu loading, which the logos used to cover.
+
+## Field of view (2026-12-23)
+
+bbport.ini `fov=<percent>` (70-130 in steps of 5; the new launcher's Graphics > Camera > Field
+of view, and the port's in-game menu, General > Display, live). CalcSceneView's unconstrained path
+turns the camera's FOV (degrees) into half the angle in radians with `vmulss <pi/360>(%rip)` at
+image+0x2dc4fb (signature at +0x2dc4f2, unique); that constant is shared, so src/runtime_fov.c
+points this one load at a float of the port's own in a page probe.c now allocates after the image
+(and the ISA stubs), written before the game runs: pi/360 x percent/100. The overlay calls
+runtime_fov_set(BbSettings fov) every present; an aligned 4-byte store, so the game thread never
+reads half of it. Both M00 and M11 come from that tan, so the view widens in both directions
+(Hor+ unchanged). Cameras with a constrained aspect ratio take their own branch at 16:9 (not
+scaled); wider than 16:9 they share this path (patches.py's jmp), so cutscenes follow it there.
+The log says `FOV: camera FOV at image+0x2dc4fb, N%`. Not built on Windows here: untested.

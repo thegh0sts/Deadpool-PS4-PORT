@@ -76,6 +76,7 @@ float ProcessorLoad(); // bbport_counter.cpp
 }
 
 extern "C" void runtime_restart(void); // bb-probe (probe.c)
+extern "C" void runtime_fov_set(int percent); // runtime_fov.c
 
 namespace BbOverlay {
 
@@ -1007,6 +1008,15 @@ void Menu() {
                                   "Сразу; BB_FULLSCREEN=1 при запуске."));
     }
 
+    {
+        int fov = s.fov;
+        const bool moved = ImGui::SliderInt(BbSettings::MenuText("Field of view", "Поле зрения"), &fov, 70, 130, "%d%%");
+        Store(s.fov, std::clamp((fov + 2) / 5 * 5, 70, 130), moved);
+        Hint(BbSettings::MenuText("The camera's view, as a share of the game's own (100%). Higher sees more around "
+                                  "Deadpool. Applies at once.",
+                                  "Поле зрения камеры в процентах от игрового (100%). Больше: шире обзор. Сразу."));
+    }
+
     MenuSection(BbSettings::MenuText("Other", "Прочее"));
     Checkbox(BbSettings::MenuText("FPS counter in corner", "Счётчик FPS в углу"), s.show_fps);
     if (s.show_fps) {
@@ -1470,6 +1480,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
         frame_times[frame_time_next] = ms;
         frame_time_next = (frame_time_next + 1) % frame_times.size();
     }
+    runtime_fov_set(BbSettings::Get().fov);  // the menu's slider, live (a store only when it changed)
     if (!Visible()) {
         return;
     }
