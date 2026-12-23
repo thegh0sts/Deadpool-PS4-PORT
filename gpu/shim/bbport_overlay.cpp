@@ -105,6 +105,7 @@ struct Notice {
     std::shared_ptr<std::vector<unsigned char>> rgba; // the picture, RGBA, icon_size x icon_size
     ImTextureData* texture = nullptr;                // made from rgba on the present thread
     std::chrono::steady_clock::time_point start{};
+    unsigned id = 0; // for the log: each notice once
 };
 std::mutex notice_mutex;
 std::deque<Notice> notices;
@@ -1220,6 +1221,15 @@ void NoticeBox(const Notice& n, float age) {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());  // over the port's menu too
+    static unsigned logged = 0;  // once per notice: where it went
+    if (logged != n.id) {
+        logged = n.id;
+        const ImVec2 at = ImGui::GetWindowPos();
+        std::printf("Notice: \"%s\" shown at %.0f,%.0f (display %.0f x %.0f)\n", n.name.c_str(), at.x, at.y,
+                    viewport->WorkSize.x, viewport->WorkSize.y);
+        std::fflush(stdout);
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const ImU32 c = ImGui::GetColorU32(color);
@@ -1475,7 +1485,11 @@ bool Visible() {
 void Notify(const std::string& title, const std::string& name, const std::string& detail, int kind,
             const void* png, size_t png_size, bool always) {
     if (!always && !BbSettings::Get().trophy_popups) return;  // still saved and logged by the runtime
+    static std::atomic<unsigned> next_id{0};
     Notice n;
+    n.id = ++next_id;
+    std::printf("Notice: \"%s\" queued%s\n", name.c_str(), always ? " (test)" : "");
+    std::fflush(stdout);
     n.title = title;
     n.name = name;
     n.detail = detail;
