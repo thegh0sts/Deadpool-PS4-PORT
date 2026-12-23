@@ -1706,7 +1706,7 @@ private:
             const float top = y + (h - line - 9) / 2, gap = 4, bw = std::min(16.0f, (w - 2 * side - gap * float(count - 1)) / float(count));
             TextCentre(x + side, top, w - 2 * side, line, shown, T().text, SemiBold, size);
             float at = x + (w - bw * float(count) - gap * float(count - 1)) / 2;
-            for (int i = 0; i < count; ++i, at += bw + gap) Fill(at, top + line + 6, bw, 3, i == *value ? T().accent : T().border, 1.5f);
+            for (int i = 0; i < count; ++i, at += bw + gap) Fill(at, top + line + 6, bw, 3, i == *value ? T().accent : T().text, 1.5f);  // the other steps white (the border is red)
         } else TextCentre(x + side, y, w - 2 * side, h, shown, T().text, SemiBold, size);
         if (Focused(gid)) Outline(x - 4, y - 4, w + 8, h + 8, T().accent, 13, 2);
         return step != 0;
