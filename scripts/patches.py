@@ -16,6 +16,7 @@ isEnabled and patches.json does not disable it.
 """
 import argparse
 import json
+import os
 import re
 import struct
 import sys
@@ -225,6 +226,14 @@ def find_float(elf, value, tolerance=1e-3):
     return None
 
 
+# Cameras with a constrained aspect ratio (the main menu's, cutscenes'): CalcSceneView tests
+# "testb $0x2,0x278(camera)" and, when set, shrinks the view to the camera's aspect (0x280), so
+# on a wider screen the 3D picture is pillarboxed inside it. On a screen wider than 16:9 the
+# "je" over that branch becomes "jmp": every camera fills the screen, with Hor+ as the player's.
+# BB_CONSTRAINED_ASPECT=1 keeps the branch (pillarboxed main menu and cutscenes).
+CONSTRAINED_SITE=(0x006dc395,'f6 83 78 02 00 00 02 0f 84 16 01 00 00',7)
+
+
 def hor_plus_writes(value, elf):
     """[(image offset, bytes)] for Hor+ at screen_size=WxH (none at 16:9 or narrower)."""
     width,height=(int(v) for v in value.lower().split('x'))
@@ -234,7 +243,13 @@ def hor_plus_writes(value, elf):
                 address-EBOOT_BASE,elf)
     constant=find_float(elf,16*height/(9*width))
     if constant is None: raise ValueError(f'no constant near {16*height/(9*width):.6f} for Hor+')
-    return [(site+4,struct.pack('<i',constant-(site+8)))]
+    writes=[(site+4,struct.pack('<i',constant-(site+8)))]
+    if os.environ.get('BB_CONSTRAINED_ASPECT')!='1':
+        address,signature,shift=CONSTRAINED_SITE
+        je=locate({'Address':hex(address),'Signature':signature,'SignatureOffset':str(shift)},
+                  address-EBOOT_BASE,elf)
+        writes.append((je,bytes.fromhex('e9 17 01 00 00 90')))  # jmp to the same target (+0x116 from je's end)
+    return writes
 
 
 def compile_builtin(names, segments, elf):

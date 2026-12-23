@@ -261,7 +261,13 @@ Captures at 2560x1080 (each 2D draw has a `ui:` line with its NDC box and the ch
   at the bottom right;
 - pause: the 3D picture, then the splatter (box x -1.04..0.56, runs off the left side).
 
-Rules (DrawRecord): a full-screen 2D draw in a pass that has the 3D picture is stretched across the
-buffer (main menu backgrounds, fades); in a pass without it it stays 16:9 with black sides (loading);
-a big one that runs off a side stays 16:9 with black sides (pause). Everything else (text, HUD) stays
-squeezed into the centred 16:9 rectangle. `ui_pass` follows the current target to tell passes apart.
+Rules (DrawRecord): a blended full-screen 2D draw is stretched across the buffer (main menu and
+loading backgrounds, fades); a big one that runs off a side stays 16:9 with black sides (pause);
+an opaque full-screen one (Bink videos) stays 16:9 with black sides. Everything else (text, HUD)
+stays squeezed into the centred 16:9 rectangle. `ui_pass` (the current target, and whether its pass
+has the 3D picture) is noted in the capture as scene-pass.
+
+The main menu's 3D picture was pillarboxed by the game itself: its camera constrains the aspect
+(CalcSceneView, image +0x2dc38e `testb $0x2,0x278(camera)`, aspect at 0x280). With screen_size
+wider than 16:9, patches.py turns that `je` (+0x2dc395) into `jmp`, so every camera fills the
+screen (Hor+), cutscenes included. BB_CONSTRAINED_ASPECT=1 keeps the game's pillarboxing.
