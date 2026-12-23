@@ -182,6 +182,15 @@ static ABI int32_t np_state(int32_t user,int32_t *state) {
     return 0;
 }
 static ABI int32_t np_signed_out(void) { return NP_SIGNED_OUT; }
+/* deadpool-port: sceNpInGameMessageInitialize(pool size, option) returns a context id even signed
+ * out (messages then fail on their own). Deadpool's online setup (image+0x76a890) stops at a
+ * negative result, before it registers its trophies (image+0x76afa0): no trophy ever unlocked. */
+static ABI int32_t np_ingame_init(uint64_t pool_size,const void *option) {
+    (void)pool_size; (void)option;
+    const int32_t id=new_id();
+    printf("Runtime: NP in-game messages initialized (context %d; signed out)\n",id);
+    return id;
+}
 static ABI int32_t np_register(void *cb,void *arg) { (void)cb; (void)arg; return new_id(); }
 static ABI void np_register_void(void *cb,void *arg) { (void)cb; (void)arg; }
 static ABI int32_t np_request(const void *param) { (void)param; return new_id(); }
@@ -798,7 +807,7 @@ static const RuntimeExport exports[]={
     {"sceNpScoreGetFriendsRankingAsync",np_signed_out}, {"sceNpScoreGetRankingByNpIdAsync",np_signed_out},
     {"sceNpScoreGetRankingByRangeAsync",np_signed_out}, {"sceNpScoreRecordScoreAsync",np_signed_out},
     {"sceNpScorePollAsync",np_poll},
-    {"sceNpInGameMessageInitialize",np_signed_out}, {"sceNpInGameMessageTerminate",ok_void},
+    {"sceNpInGameMessageInitialize",np_ingame_init}, {"sceNpInGameMessageTerminate",ok_void},
     {"sceHttpCreateConnection",http_object}, {"sceHttpCreateRequest2",http_object},
     {"sceHttpRemoveRequestHeader",ok_void}, {"sceHttpUriParse",http_fail},
     {"sceScreenShotEnable",screenshot_toggle}, {"sceScreenShotDisable",screenshot_toggle},

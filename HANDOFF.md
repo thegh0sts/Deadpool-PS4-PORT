@@ -341,3 +341,10 @@ and `trophy_position=top|top_left|top_right|bottom|bottom_left|bottom_right` (an
 corner; the notice slides in from that edge). In the port's in-game menu (General > Other: Trophy
 pop-ups, Pop-up position) and the new launcher (Advanced). The test button shows a notice even with
 pop-ups off (Notify's `always`).
+Why no trophy unlocked before (2026-12-23): Deadpool's online setup (image+0x76a890: sysmodules
+0x19/0x9d/0xa8/0xb2/0x1e, sceCommonDialogInitialize, sceNpSetContentRestriction, then
+sceNpInGameMessageInitialize) returns early when sceNpInGameMessageInitialize is negative, and only
+its end calls the trophy setup (image+0x76afa0: sysmodule 0xad, sceNpTrophyCreateContext /
+CreateHandle / RegisterContext). The runtime answered it NP_SIGNED_OUT; it now returns a context id
+(np_ingame_init, logged). Look for `Runtime: system module 0xad loaded` and `Runtime: trophies:` in
+the log after the main menu.
