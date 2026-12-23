@@ -243,13 +243,13 @@ Render height = the picture's height (Deadpool draws at its screen size); `FSR 1
 
 ### Ultrawide: 2D backgrounds that run off the screen's side
 
-The pause menu's red splatter is one Scaleform quad (ps bfc64f5f, BC3 1024x512) whose corners land at
+The main menu's red splatter (first thought to be the pause menu's) is one Scaleform quad (ps bfc64f5f, BC3 1024x512) whose corners land at
 x -1.04..0.56, y -0.16..1.26 in NDC: on 16:9 it bleeds off the left edge. Squeezed into the centred
 16:9 rectangle it stopped at that edge, with the 3D scene beside it. `Rasterizer::UiBackground`
 works out each 2D draw's NDC box from its first vertex stream (R16G16 Sint, or float) through vs
 constant buffer 0 (x' = x*c0 + y*c4 + c12, y' = x*c1 + y*c5 + c13); a draw that runs past the left
-or right edge and covers a quarter of the screen or more gets black sides (the bars clear) before it.
-`BB_UI_BG=stretch` draws such a background unsqueezed across the whole buffer instead. Checked on
+or right edge and covers a quarter of the screen or more is drawn unsqueezed across the whole buffer
+(black sides were tried first: they hid the main menu's 3D picture at the sides). Checked on
 the four 2560x1080 captures: only the splatter qualifies; the HUD's images are small and inside.
 
 ### Ultrawide: which full-screen 2D is stretched (2026-12-23 captures)
@@ -259,10 +259,11 @@ Captures at 2560x1080 (each 2D draw has a `ui:` line with its NDC box and the ch
   1024x512), then the text;
 - loading screen: no 3D picture in the display pass; a full-screen background and a spinner
   at the bottom right;
-- pause: the 3D picture, then the splatter (box x -1.04..0.56, runs off the left side).
+- main menu (the first capture, frame_1798018882, was this, not the pause menu): the 3D picture,
+  then the red splatter (box x -1.04..0.56, runs off the left side), then the text.
 
-Rules (DrawRecord): a blended full-screen 2D draw is stretched across the buffer (main menu and
-loading backgrounds, fades); a big one that runs off a side stays 16:9 with black sides (pause);
+Rules (DrawRecord): a blended full-screen 2D draw is stretched across the buffer (menu and
+loading backgrounds, fades), and so is a big one that runs off a side (the main menu's splatter);
 an opaque full-screen one (Bink videos) stays 16:9 with black sides. Everything else (text, HUD)
 stays squeezed into the centred 16:9 rectangle. `ui_pass` (the current target, and whether its pass
 has the 3D picture) is noted in the capture as scene-pass.

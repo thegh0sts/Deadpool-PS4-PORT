@@ -1719,8 +1719,8 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     // menus and HUD (blended) and Bink's videos (opaque, full screen). They go into the centred 16:9
     // rectangle, as on a 16:9 screen; an opaque full-screen one (a video) gets black bars. A blended
     // full-screen image (the main menu's and loading screens' backgrounds, fades) is stretched across
-    // the buffer; a big one that runs off a side (the pause menu's splatter) stays 16:9 with black
-    // sides. BB_UI_16_9=0: all of it off.
+    // the buffer, and so is a big one that runs off a side (the main menu's splatter, over the 3D
+    // picture). BB_UI_16_9=0: all of it off.
     ui_pillarbox = {};
     {
         const auto& cb = regs.color_buffers[0];
@@ -1741,10 +1741,8 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             const bool background = UiBackground(&box);
             const bool full = box[0] <= -0.99f && box[1] >= 0.99f && box[2] <= -0.99f && box[3] >= 0.99f;
             const char* choice = ui_pillarbox.bars ? "bars (opaque)" : "16:9";
-            if (!ui_pillarbox.bars && full) {
-                ui_pillarbox = {}, choice = "stretched (full screen)";
-            } else if (!ui_pillarbox.bars && background) {
-                ui_pillarbox.bars = true, choice = "bars (runs off a side)";
+            if (!ui_pillarbox.bars && (full || background)) {
+                ui_pillarbox = {}, choice = full ? "stretched (full screen)" : "stretched (runs off a side)";
             }
             if (FrameCapture::Active()) {
                 char note[320];
