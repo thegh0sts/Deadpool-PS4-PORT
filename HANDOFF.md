@@ -348,3 +348,8 @@ its end calls the trophy setup (image+0x76afa0: sysmodule 0xad, sceNpTrophyCreat
 CreateHandle / RegisterContext). The runtime answered it NP_SIGNED_OUT; it now returns a context id
 (np_ingame_init, logged). Look for `Runtime: system module 0xad loaded` and `Runtime: trophies:` in
 the log after the main menu.
+Trophy names in the notice: the runtime reads user/trophies/CUSA03528/trophies.tsv when the game
+registers. Only the Windows launcher wrote it; the new launcher now writes it too (WriteTrophyNames,
+same format) whenever it decrypts the names (the Trophies page, and at every Play), only when it
+changes. Checked with the player's own trophy00.trp and key: 51 names (0 P "Okay, you can sell the
+game now", 1 B "The first one's free!").

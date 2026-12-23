@@ -1021,6 +1021,20 @@ bool SetPortValues(const std::string& data, const std::vector<std::pair<std::str
     if (out == all) return true;
     return SDL_SaveFile(path.c_str(), out.data(), out.size());
 }
+// The names for the game's own trophy notice: <data>/user/trophies/<title>/trophies.tsv, as the Windows
+// launcher writes it ("#source", "#lang", then id, grade, hidden, name, detail; src/runtime_services.c
+// reads it when the game registers its trophies). Written only when it changes.
+void WriteTrophyNames(const std::string& data, const std::vector<TrophyItem>& named) {
+    const auto clean = [](std::string v) { for (char& c : v) if (c == '\t' || c == '\r' || c == '\n') c = ' '; return v; };
+    std::string out = "#source\tkey\n#lang\tint\n";
+    for (const auto& n : named)
+        out += std::to_string(n.id) + "\t" + std::string(1, n.grade ? n.grade : '?') + "\t" + (n.hidden ? "1" : "0") + "\t" +
+               clean(n.name) + "\t" + clean(n.detail) + "\n";
+    const std::string folder = Join(Join(Join(data, "user"), "trophies"), GAME_TITLE_ID), path = Join(folder, "trophies.tsv");
+    if (LoadText(path) == out) return;
+    SDL_CreateDirectory(folder.c_str());
+    if (!SDL_SaveFile(path.c_str(), out.data(), out.size())) SDL_Log("trophies.tsv: %s", SDL_GetError());
+}
 Trophies LoadTrophies(const std::string& game, const std::string& data, bool pictures) {
     Trophies t;
     // Unlocks: <data>/user/trophies/<title>/unlocked.txt, "<id> <unix time>" lines (src/runtime_services.c).
@@ -1126,6 +1140,7 @@ Trophies LoadTrophies(const std::string& game, const std::string& data, bool pic
         p = tag_end;
     }
     t.have_names = !named.empty();
+    if (t.have_names) WriteTrophyNames(data, named);
     for (int id = 0; id < count; ++id) {
         TrophyItem item;
         item.id = id;
@@ -2943,6 +2958,7 @@ private:
     void Play() {
         Check();
         if (!Good()) return;
+        LoadTrophies(settings_.game, places_.data, false);  // the names for the game's trophy notice (trophies.tsv)
         if (const int monitor = MonitorIndex()) settings_.monitor = monitor;  // its number now
         if (!IsFile(places_.starter)) {
             Report(Basename(places_.starter) + " is missing beside the launcher: unpack the whole release again.", Tone::Bad);
