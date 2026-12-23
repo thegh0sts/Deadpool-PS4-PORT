@@ -113,6 +113,10 @@ void Write(VAddr presented) {
     const char* dir = std::getenv("BB_CAPTURE_DIR");
     const std::string path =
         std::format("{}/frame_{}.txt", dir ? dir : ".", static_cast<long long>(std::time(nullptr)));
+    if (dir) {  // deadpool-port: the folder is made if it isn't there
+        std::error_code error;
+        std::filesystem::create_directories(dir, error);
+    }
     FILE* f = std::fopen(path.c_str(), "w");
     if (!f) {
         std::printf("Frame capture: cannot write %s\n", path.c_str());
