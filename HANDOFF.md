@@ -146,7 +146,8 @@ the summed count is written to render backend 0's end word after the GPU finishe
 
 ## Ultrawide 21:9 (parked 2026-12-23)
 
-Parked by the owner. Works: the 3D view at 2560x1080 (Hor+), Output / FSR 1 up to 3440x1440 and
+Parked by the owner: the 21:9 sizes are out of both launchers' lists (a saved one goes back to 1080p and
+the window's size); BB_SCREEN_SIZE and output_size still take them. Works: the 3D view at 2560x1080 (Hor+), Output / FSR 1 up to 3440x1440 and
 3840x1600. Not done: menus, HUD and splash videos are stretched across 21:9. Next step when it's picked
 up again: frame captures at 2560x1080 (`BB_CAPTURE_TRIGGER=out/capture_trigger BB_CAPTURE_DIR=out/capture`,
 `touch out/capture_trigger`) of a splash video, the main menu and gameplay with the HUD, to tell the

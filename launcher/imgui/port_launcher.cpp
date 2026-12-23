@@ -354,15 +354,16 @@ struct Ini {
 // ---- the choices (the Windows launcher's, saved the same way) ----
 const char* const kLanguageNames[] = {GAME_LANGUAGES};
 const char* const kLanguageIds[] = {GAME_LANGUAGE_IDS};
-// The size the game draws at (launcher.ini screen_size -> BB_SCREEN_SIZE): 2560 x 1080 widens the view
-// for 21:9 screens (Hor+); larger 21:9 screens get it through Display size and FSR 1.
-const char* const kRenderNames[] = {"1080p", "2560 x 1080"};
-const char* const kRenderIds[] = {"", "2560x1080"};
-constexpr int kRenders = 2;
+// The size the game draws at (launcher.ini screen_size -> BB_SCREEN_SIZE). 2560 x 1080 (21:9, Hor+) is
+// parked until the menus, HUD and videos stay 16:9 (HANDOFF.md): a saved one is 1080p again.
+const char* const kRenderNames[] = {"1080p"};
+const char* const kRenderIds[] = {""};
+constexpr int kRenders = 1;
 constexpr bool kOnline = false;
 // The picture the display pass draws (bbport.ini output_size), then fitted to the window; FSR 1 draws it.
-const char* const kDisplayNames[] = {"Window size", "720p", "1080p", "1440p", "4K", "2560 x 1080", "3440 x 1440", "3840 x 1600"};
-const char* const kDisplayIds[] = {"", "1280x720", "1920x1080", "2560x1440", "3840x2160", "2560x1080", "3440x1440", "3840x1600"};
+// The 21:9 sizes (2560x1080, 3440x1440, 3840x1600) are parked with the game's 21:9 size.
+const char* const kDisplayNames[] = {"Window size", "720p", "1080p", "1440p", "4K"};
+const char* const kDisplayIds[] = {"", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
 const char* const kFpsBoxNames[] = {"0%", "20%", "40%", "60%", "80%", "100%"};  // bbport.ini fps_box, in percent
 constexpr int kFpsBoxNormal = 4;
 const char* const kFpsNames[] = {"30", "60", "72", "90", "120", "144", "240", "No limit"};
@@ -2096,7 +2097,6 @@ private:
         const Settings normal;
         if (tab == 0) {
             Head("Picture");
-            SliderRow("Game resolution", "The size Deadpool draws at. 2560 x 1080 shows more at the sides.", &settings_.render, kRenderNames, kRenders, normal.render);
             SliderRow("Display size", "The picture's final size, then fitted to the window.", &settings_.display, kDisplayNames, Count(kDisplayNames), normal.display);
             SliderRow("Upscaling", "How the picture is scaled to the display size.", &settings_.upscaler, kUpscalerNames, Count(kUpscalerNames), normal.upscaler);
             Head("Window and frame rate");
@@ -2276,8 +2276,7 @@ private:
     // What a setting does, for the card shown while it is under the mouse or focused.
     std::string About(const std::string& title) const {
         static const char* const sizes[] = {
-            "The PS4's own size, 1920 x 1080, with the original 16:9 view.",
-            "For 21:9 screens: the same height, a wider view at the sides. Menus, the HUD and videos are stretched for now. Set Display size to your monitor's size and FSR 1.0 enlarges it."};
+            "Deadpool draws at the PS4's own size, 1920 x 1080. Display size sets the size it's shown at, and FSR 1.0 keeps edges crisp when it's enlarged."};
         if (title == "Game resolution") return sizes[settings_.render];
         static const char* const about[][2] = {
             {"Display size", "The size of the final picture. If it's larger than Game resolution, the picture is scaled up to fit, then fitted to the window. Window size uses the window's or monitor's own size."},

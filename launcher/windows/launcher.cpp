@@ -541,7 +541,7 @@ constexpr int kFpsLimits[] = {0, 30, 60, 72, 90, 120, 144, 240};
 // The larger 21:9 sizes are reached through Output (FSR 1) instead: 2560x1080 upscaled.
 constexpr Choice kScreenSizes[] = {
     {"1920 x 1080 (16:9, original)", "1920 x 1080 (16:9, original)", ""},
-    {"2560 x 1080 (21:9)", "2560 x 1080 (21:9)", "2560x1080"},
+    // 2560 x 1080 (21:9) is parked until the menus, HUD and videos stay 16:9 (HANDOFF.md).
 };
 
 struct SaveParam {  // OrbisSaveDataParam
@@ -814,6 +814,12 @@ void StartGame() {
         for (const auto& c : kScreenSizes)
             if (size == c.value) offered = true;
         SetEnv(L"BB_SCREEN_SIZE", offered ? size : "");
+        // The 21:9 outputs are parked too: one saved before is the window's size again.
+        const std::string output = a.game.Get("output_size");
+        if (output == "2560x1080" || output == "3440x1440" || output == "3840x1600") {
+            a.game.Set("output_size", "");
+            SaveGameIni();
+        }
     }
     SetEnv(L"BB_PRESENT_MODE", a.launcher.Get("present_mode", "Mailbox"));
     SetEnv(L"BB_GAMEPAD", a.launcher.Get("gamepad"));
@@ -1863,9 +1869,7 @@ void SettingsTab() {
             {"1920 x 1080 (16:9)", "1920 x 1080 (16:9)", "1920x1080"},
             {"2560 x 1440 (16:9)", "2560 x 1440 (16:9)", "2560x1440"},
             {"3840 x 2160 (16:9, 4K)", "3840 x 2160 (16:9, 4K)", "3840x2160"},
-            {"2560 x 1080 (21:9)", "2560 x 1080 (21:9)", "2560x1080"},
-            {"3440 x 1440 (21:9)", "3440 x 1440 (21:9)", "3440x1440"},
-            {"3840 x 1600 (21:9)", "3840 x 1600 (21:9)", "3840x1600"},
+            // The 21:9 outputs are parked with the game's 21:9 size (HANDOFF.md).
         };
         if (GameChoiceCombo(T("Salida", "Output"), "output_size", kOutputs, "", 18.0f)) SaveGameIni();
         HelpMarker(T("El tamaño final de la imagen; FSR 1 la agranda hasta él. Para 21:9, pon la resolución "
