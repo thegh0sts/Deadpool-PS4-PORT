@@ -414,6 +414,10 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
 
+    // FSR 1 here, the final scale to the window, follows the Upscaling setting (bbport.ini temporal=fsr1,
+    // the launchers and the in-game menu), read each frame; BB_FSR1=1 still forces it on.
+    fsr_settings.enable = EmulatorSettings.IsFsrEnabled() || BbSettings::Get().temporal == BbSettings::TemporalFsr1;
+
     // Numbered here, in command order; marked where the commands are recorded.
     const u32 stream = draw_scheduler.CrumbStream();
     const bool crumbs = Breadcrumbs::Enabled();
@@ -926,6 +930,7 @@ vk::Image Presenter::PrepareHudless(Frame* frame, VAddr cpu_address, vk::Extent2
     target.image = vk::Image(fg_hudless_image);
     target.image_view = fg_hudless_view;
     target.is_hdr = frame->is_hdr;
+    fsr_settings.enable = EmulatorSettings.IsFsrEnabled() || BbSettings::Get().temporal == BbSettings::TemporalFsr1;
     draw_scheduler.Record([this, target, input, image_size, fsr = fsr_settings,
                            pp = pp_settings](vk::CommandBuffer cmdbuf) mutable {
         std::scoped_lock lock{passes_mutex};
