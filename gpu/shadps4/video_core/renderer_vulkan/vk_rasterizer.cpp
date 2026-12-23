@@ -1461,6 +1461,8 @@ bool Rasterizer::FilterDrawPasses() const {
     return !(mode == Mode::Disable && (depth_copy || stencil_copy));
 }
 
+static bool UiPillarboxEnabled(); // below: BB_UI_16_9
+
 void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* prepared) {
     RENDERER_TRACE;
     BbStats::draws.fetch_add(1, std::memory_order_relaxed);
@@ -1711,9 +1713,38 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         draw_jitter = ctr_fsr3->DrawJitter(
             db_desc.first, regs.num_indices <= 6 && regs.num_instances.NumInstances() <= 1);
     }
+    // deadpool-port (ultrawide): on a display buffer wider than 16:9, everything but the 3D picture's copy
+    // (the first full-screen draw, ps 2be2e1c1) is 2D the game sized to the whole buffer: Scaleform's
+    // menus and HUD (blended) and Bink's videos (opaque, full screen). They go into the centred 16:9
+    // rectangle, as on a 16:9 screen; an opaque full-screen one gets black bars. BB_UI_16_9=0: off.
+    ui_pillarbox = {};
+    if (const auto& cb = regs.color_buffers[0]; cb && UiPillarboxEnabled() && FrameCapture::IsDisplayBuffer(cb.Address())) {
+        const u32 w = state.width, h = state.height;  // the attachment's own size (Pitch() is padded)
+        const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
+        constexpr u32 ScenePicturePs = 0x2be2e1c1;
+        if (h && u64(w) * 9 > u64(h) * 16 + 9 && !(ps && u32(ps->pgm_hash) == ScenePicturePs)) {
+            const float inner = float(h) * 16.0f / 9.0f;
+            const auto& vp = regs.viewports[0];
+            ui_pillarbox = {.scale = inner / float(w), .left = (float(w) - inner) / 2.0f, .width = w, .height = h,
+                            .bars = !regs.blend_control[0].enable && 2.0f * vp.xscale >= float(w) - 1.0f};
+        }
+    }
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
     scheduler.BeginRendering(state);
+    if (ui_pillarbox.bars) {
+        // The sides the squeezed picture leaves, black (an opaque video over nothing, or over the scene).
+        const s32 left = s32(ui_pillarbox.left), right = s32(ui_pillarbox.left + float(ui_pillarbox.width) * ui_pillarbox.scale);
+        const u32 w = ui_pillarbox.width, h = ui_pillarbox.height;
+        scheduler.Record([left, right, w, h](vk::CommandBuffer cmdbuf) {
+            const vk::ClearAttachment clear{.aspectMask = vk::ImageAspectFlagBits::eColor, .colorAttachment = 0,
+                                            .clearValue = vk::ClearValue{.color = vk::ClearColorValue{std::array<float, 4>{0, 0, 0, 1}}}};
+            const std::array<vk::ClearRect, 2> rects{
+                vk::ClearRect{.rect = {{0, 0}, {u32(std::max(left, 0)), h}}, .baseArrayLayer = 0, .layerCount = 1},
+                vk::ClearRect{.rect = {{right, 0}, {u32(std::max(s32(w) - right, 0)), h}}, .baseArrayLayer = 0, .layerCount = 1}};
+            cmdbuf.clearAttachments(clear, rects);
+        });
+    }
 
     const auto& vs_info = pipeline->GetStage(Shader::SwStage::Vertex);
     const auto& fetch_shader = pipeline->GetFetchShader();
@@ -1903,6 +1934,7 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
     if (draw_jitter[0] == 0.0f && draw_jitter[1] == 0.0f) {
         draw_jitter = ctr_fsr3->DrawJitter(db_desc.first, false);
     }
+    ui_pillarbox = {};  // indirect draws are the 3D scene's, never the 2D the squeeze is for (DrawRecord)
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
     scheduler.BeginRendering(state);
@@ -4238,6 +4270,15 @@ void Rasterizer::UpdateDynamicState(const GraphicsPipeline* pipeline, const bool
                              [&](auto&& command) { scheduler.Record(std::move(command)); });
 }
 
+// deadpool-port: BB_UI_16_9=0 leaves menus, the HUD and videos stretched across a wide display buffer.
+static bool UiPillarboxEnabled() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("BB_UI_16_9");
+        return !env || env[0] != '0';
+    }();
+    return enabled;
+}
+
 void Rasterizer::UpdateViewportScissorState() const {
     const auto& regs = Regs();
 
@@ -4327,6 +4368,10 @@ void Rasterizer::UpdateViewportScissorState() const {
             viewport.y = (yoffset - yscale) * target_scale[1] + draw_jitter[1];
             viewport.width = xscale * 2.0f * target_scale[0];
             viewport.height = yscale * 2.0f * target_scale[1];
+            if (ui_pillarbox.scale > 0.0f) {  // 2D into a display buffer wider than 16:9 (Draw)
+                viewport.x = ui_pillarbox.left + viewport.x * ui_pillarbox.scale;
+                viewport.width *= ui_pillarbox.scale;
+            }
         }
 
         viewports.push_back(viewport);
@@ -4342,7 +4387,18 @@ void Rasterizer::UpdateViewportScissorState() const {
             vp_scsr.bottom_right_y = std::min(AmdGpu::Scissor::Clamp(vp_scsr.bottom_right_y),
                                               regs.viewport_scissors[i].bottom_right_y);
         }
-        if (target_scale[0] != 1.0f || target_scale[1] != 1.0f) {
+        if (ui_pillarbox.scale > 0.0f) {
+            // The same squeeze; an open scissor (the whole 16K window) is the buffer first.
+            const float w = float(ui_pillarbox.width);
+            const auto squeeze = [&](s32 x) {
+                return s32(std::lround(ui_pillarbox.left + std::clamp(float(x), 0.0f, w) * ui_pillarbox.scale));
+            };
+            const s32 x0 = squeeze(vp_scsr.top_left_x), x1 = squeeze(vp_scsr.top_left_x + s32(vp_scsr.GetWidth()));
+            scissors.push_back({
+                .offset = {x0, vp_scsr.top_left_y},
+                .extent = {u32(std::max(x1 - x0, 0)), vp_scsr.GetHeight()},
+            });
+        } else if (target_scale[0] != 1.0f || target_scale[1] != 1.0f) {
             const auto scale = [](s32 v, float f) { return s32(std::lround(float(v) * f)); };
             const s32 x0 = scale(vp_scsr.top_left_x, target_scale[0]);
             const s32 y0 = scale(vp_scsr.top_left_y, target_scale[1]);

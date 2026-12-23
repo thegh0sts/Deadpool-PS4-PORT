@@ -354,16 +354,19 @@ struct Ini {
 // ---- the choices (the Windows launcher's, saved the same way) ----
 const char* const kLanguageNames[] = {GAME_LANGUAGES};
 const char* const kLanguageIds[] = {GAME_LANGUAGE_IDS};
-// The size the game draws at (launcher.ini screen_size -> BB_SCREEN_SIZE). 2560 x 1080 (21:9, Hor+) is
-// parked until the menus, HUD and videos stay 16:9 (HANDOFF.md): a saved one is 1080p again.
-const char* const kRenderNames[] = {"1080p"};
-const char* const kRenderIds[] = {""};
-constexpr int kRenders = 1;
+// The screen's ratio (launcher.ini aspect): it decides the size the game draws at (screen_size ->
+// BB_SCREEN_SIZE: 2560 x 1080 widens the view, Hor+, and keeps menus, the HUD and videos 16:9) and the
+// display sizes offered (bbport.ini output_size), the picture FSR 1 draws and fits to the window.
+const char* const kRatioNames[] = {"16:9", "21:9"};
+const char* const kRatioIds[] = {"16:9", "21:9"};
+const char* const kRenderNames[] = {"1080p", "2560 x 1080"};
+const char* const kRenderIds[] = {"", "2560x1080"};
+constexpr int kRenders = 2;
 constexpr bool kOnline = false;
-// The picture the display pass draws (bbport.ini output_size), then fitted to the window; FSR 1 draws it.
-// The 21:9 sizes (2560x1080, 3440x1440, 3840x1600) are parked with the game's 21:9 size.
-const char* const kDisplayNames[] = {"Window size", "720p", "1080p", "1440p", "4K"};
-const char* const kDisplayIds[] = {"", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
+const char* const kDisplayNames169[] = {"Window size", "720p", "1080p", "1440p", "4K"};
+const char* const kDisplayIds169[] = {"", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
+const char* const kDisplayNames219[] = {"Window size", "2560 x 1080", "3440 x 1440", "3840 x 1600"};
+const char* const kDisplayIds219[] = {"", "2560x1080", "3440x1440", "3840x1600"};
 const char* const kFpsBoxNames[] = {"0%", "20%", "40%", "60%", "80%", "100%"};  // bbport.ini fps_box, in percent
 constexpr int kFpsBoxNormal = 4;
 const char* const kFpsNames[] = {"30", "60", "72", "90", "120", "144", "240", "No limit"};
@@ -386,6 +389,11 @@ template <size_t N> constexpr int Count(const char* const (&)[N]) { return int(N
 int IndexOf(const char* const* list, int count, const std::string& value, int fallback) {
     for (int i = 0; i < count; ++i) if (value == list[i]) return i;
     return fallback;
+}
+struct DisplayList { const char* const* names; const char* const* ids; int count; };
+DisplayList Displays(int ratio) {
+    return ratio ? DisplayList{kDisplayNames219, kDisplayIds219, Count(kDisplayIds219)}
+                 : DisplayList{kDisplayNames169, kDisplayIds169, Count(kDisplayIds169)};
 }
 int NearestOf(const int* values, int count, int value) {
     int best = 0;
@@ -415,9 +423,13 @@ struct Settings {
     bool update_never = true, menu_trace = false, validation = false, dark = true;
     bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true;
 
-    static int RenderOf(const Ini& ini) { return IndexOf(kRenderIds, kRenders, ini.Get("screen_size"), 0); }
+    // The ratio (and so the game's size): aspect=, else what screen_size= says (before the setting).
+    static int RenderOf(const Ini& ini) {
+        const std::string aspect = ini.Get("aspect");
+        return aspect.empty() ? IndexOf(kRenderIds, kRenders, ini.Get("screen_size"), 0) : IndexOf(kRatioIds, Count(kRatioIds), aspect, 0);
+    }
     // The picture sent to the screen: the display size, or the game's own.
-    const char* Shown() const { return display ? kDisplayNames[display] : kRenderNames[render]; }
+    const char* Shown() const { return display ? Displays(render).names[display] : kRenderNames[render]; }
     void From(const Ini& ini) {
         game = ini.Get("game_dir");
         gamepad = ini.Get("gamepad");
@@ -426,7 +438,7 @@ struct Settings {
         online_mode.clear();
         language = IndexOf(kLanguageIds, Count(kLanguageIds), ini.Get("language"), 0);
         render = RenderOf(ini);
-        display = IndexOf(kDisplayIds, Count(kDisplayIds), ini.Get("output_size"), 0);
+        display = IndexOf(Displays(render).ids, Displays(render).count, ini.Get("output_size"), 0);
         fps = IndexOf(kFpsLimits, Count(kFpsLimits), ini.Get("fps_limit"), kFpsNormal);
         present = IndexOf(kPresentIds, Count(kPresentIds), ini.Get("present_mode"), 0);
         // temporal, else the keys of v0.3 test builds before it (fsr1=0 was off); unset is FSR 1.
@@ -453,8 +465,9 @@ struct Settings {
         ini.Set("gamepad", gamepad);
         ini.Set("gamepad_name", gamepad.empty() ? "" : gamepad_name);
         ini.Set("language", kLanguageIds[language]);
+        ini.Set("aspect", kRatioIds[render]);
         ini.Set("screen_size", kRenderIds[render]);
-        ini.Set("output_size", kDisplayIds[display]);
+        ini.Set("output_size", Displays(render).ids[display]);
         ini.Set("fps_limit", kFpsLimits[fps]);
         ini.Set("present_mode", kPresentIds[present]);
         ini.Set("temporal", kUpscalerIds[upscaler]);
@@ -1144,7 +1157,7 @@ std::vector<Backup> ListBackups(const std::string& folder) {
 // ---- settings profiles: <port>/profiles/<name>.ini holds the graphics and controls of launcher.ini and
 // bbport.ini (kProfileKeys). Picking one copies them into those files, so what runs the game needs to
 // know nothing about profiles. The game folder and Advanced are shared. ----
-const char* const kProfileKeys[] = {"screen_size", "output_size", "display", "monitor_name", "fullscreen", "fps_limit", "present_mode", "temporal",
+const char* const kProfileKeys[] = {"aspect", "screen_size", "output_size", "display", "monitor_name", "fullscreen", "fps_limit", "present_mode", "temporal",
                                     "async_pipelines", "gamepad", "gamepad_name", "language", "pad_deadzone", "pad_deadzone_outer", "pad_center_cal"};
 constexpr size_t kProfileNameMax = 24;
 struct Profile { std::string name; Ini values; };
@@ -1229,9 +1242,11 @@ struct Profiles {
     }
     // "1080p to 1440p, FSR 1.0"
     static std::string Summary(const Ini& v) {
-        const std::string game = kRenderNames[Settings::RenderOf(v)];
-        const int display = IndexOf(kDisplayIds, Count(kDisplayIds), v.Get("output_size"), 0);
-        return game + (display == 0 || game == kDisplayNames[display] ? "" : std::string(" to ") + kDisplayNames[display]) + ", " +
+        const int ratio = Settings::RenderOf(v);
+        const std::string game = kRenderNames[ratio];
+        const DisplayList d = Displays(ratio);
+        const int display = IndexOf(d.ids, d.count, v.Get("output_size"), 0);
+        return game + (display == 0 || game == d.names[display] ? "" : std::string(" to ") + d.names[display]) + ", " +
                kUpscalerNames[v.Get("temporal") == "off" ? 0 : 1];
     }
 };
@@ -2097,7 +2112,10 @@ private:
         const Settings normal;
         if (tab == 0) {
             Head("Picture");
-            SliderRow("Display size", "The picture's final size, then fitted to the window.", &settings_.display, kDisplayNames, Count(kDisplayNames), normal.display);
+            if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
+                settings_.display = 0;  // the other ratio's sizes
+            const DisplayList d = Displays(settings_.render);
+            SliderRow("Display size", "The picture's final size, then fitted to the window.", &settings_.display, d.names, d.count, normal.display);
             SliderRow("Upscaling", "How the picture is scaled to the display size.", &settings_.upscaler, kUpscalerNames, Count(kUpscalerNames), normal.upscaler);
             Head("Window and frame rate");
             MonitorRow(normal);
@@ -2276,9 +2294,11 @@ private:
     // What a setting does, for the card shown while it is under the mouse or focused.
     std::string About(const std::string& title) const {
         static const char* const sizes[] = {
-            "Deadpool draws at the PS4's own size, 1920 x 1080. Display size sets the size it's shown at, and FSR 1.0 keeps edges crisp when it's enlarged."};
+            "Deadpool draws at the PS4's own size, 1920 x 1080. Display size sets the size it's shown at, and FSR 1.0 keeps edges crisp when it's enlarged.",
+            "For 21:9 screens: Deadpool draws at 2560 x 1080, the same height with more to see at the sides. Menus, the HUD and videos stay 16:9 in the middle. Set Display size to your monitor's size and FSR 1.0 enlarges it."};
         if (title == "Game resolution") return sizes[settings_.render];
         static const char* const about[][2] = {
+            {"Screen ratio", "Your screen's shape. 21:9 widens the game's view for ultrawide monitors, and offers their sizes under Display size."},
             {"Display size", "The size of the final picture. If it's larger than Game resolution, the picture is scaled up to fit, then fitted to the window. Window size uses the window's or monitor's own size."},
             {"Upscaling", "Only matters when the display is larger than the game resolution. FSR 1.0 keeps edges crisp; Bilinear is softer."},
             {"Monitor", "The screen the game opens on. Primary follows your main display. A numbered choice stays with that monitor."},

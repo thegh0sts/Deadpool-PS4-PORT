@@ -461,6 +461,14 @@ private:
     std::unique_ptr<CtrFsr3> ctr_fsr3;
     std::unique_ptr<TemporalUpscaler> upscaler; // bbport: FSR (docs/upscaler.md)
     std::array<float, 2> draw_jitter{};         ///< viewport offset of the current draw, pixels
+    /// deadpool-port (ultrawide): the current draw is 2D (menus, the HUD, a video) into a display
+    /// buffer wider than 16:9: its viewport and scissor are squeezed by `scale` around the centred
+    /// 16:9 rectangle starting at `left`; `bars`: an opaque full-screen one, the sides cleared first.
+    struct UiPillarbox {
+        float scale = 0.0f, left = 0.0f;
+        u32 width = 0, height = 0;
+        bool bars = false;
+    } ui_pillarbox{};
     std::array<float, 2> target_scale{1.0f, 1.0f}; ///< pass drawn into the upscaler's output-size images
     const bool host_markers_enabled;
     const bool guest_markers_enabled;

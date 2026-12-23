@@ -144,6 +144,22 @@ CarriedScope ends and restarts the Vulkan query at render pass / command buffer 
 the summed count is written to render backend 0's end word after the GPU finishes
 (SignalAfterGpu). BB_OCCLUSION=0 restores the stand-in.
 
+## Ultrawide 21:9 (resumed 2026-12-23: 2D kept 16:9, first build untested)
+
+Both launchers: "Screen ratio" (launcher.ini aspect=16:9|21:9; before it, screen_size=2560x1080 meant
+21:9). The game's size follows it (21:9: screen_size=2560x1080 -> BB_SCREEN_SIZE), and Display size /
+Output lists only that ratio's sizes (16:9: Auto, 720p, 1080p, 1440p, 4K; 21:9: Auto, 2560x1080,
+3440x1440, 3840x1600); changing the ratio resets it to Auto, and a game start drops an output of the
+other ratio.
+
+The captures at 2560x1080 (out/capture/frame_17980133*.txt): every frame ends with one pass into the
+display buffer. Its first draw (ps 2be2e1c1, an opaque full-screen quad) is the 3D picture; everything
+after it is 2D sized to the whole buffer: Scaleform's menus and HUD (ps bfc64f5f, 3e47761a, fdd09395...,
+blended) and Bink's videos (ps ec4e86c5, opaque full-screen quad; the splash has no 3D picture before it).
+vk_rasterizer.cpp (DrawRecord, UpdateViewportScissorState): on a display buffer wider than 16:9, every
+draw but ps 2be2e1c1 has its viewport and scissor squeezed into the centred 16:9 rectangle; an opaque
+full-screen one clears the two side bars to black first. BB_UI_16_9=0: off.
+
 ## Ultrawide 21:9 (parked 2026-12-23)
 
 Parked by the owner: the 21:9 sizes are out of both launchers' lists (a saved one goes back to 1080p and

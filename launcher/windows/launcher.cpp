@@ -536,12 +536,27 @@ constexpr Choice kPresentModes[] = {
     {"Inmediato (sin VSync)", "Immediate (no VSync)", "Immediate"},
 };
 constexpr int kFpsLimits[] = {0, 30, 60, 72, 90, 120, 144, 240};
-// The game's own screen size (launcher.ini screen_size -> BB_SCREEN_SIZE -> scripts/patches.py
-// screen_size=WxH): every render target follows it, and wider than 16:9 widens the view (Hor+).
-// The larger 21:9 sizes are reached through Output (FSR 1) instead: 2560x1080 upscaled.
-constexpr Choice kScreenSizes[] = {
-    {"1920 x 1080 (16:9, original)", "1920 x 1080 (16:9, original)", ""},
-    // 2560 x 1080 (21:9) is parked until the menus, HUD and videos stay 16:9 (HANDOFF.md).
+// The screen's ratio (launcher.ini aspect, as the new launcher keeps it): the game's own screen size
+// follows it (screen_size -> BB_SCREEN_SIZE -> scripts/patches.py screen_size=WxH: 21:9 is 2560 x 1080,
+// a wider view, Hor+, with menus, the HUD and videos kept 16:9), and Output offers that ratio's sizes.
+constexpr Choice kRatios[] = {
+    {"16:9", "16:9", "16:9"},
+    {"21:9 (ultrapanorámica)", "21:9 (ultrawide)", "21:9"},
+};
+// The output size (bbport.ini output_size): the frame FSR 1 (or a plain scale) draws, then fitted to
+// the window. Auto: the window's size.
+constexpr Choice kOutputs169[] = {
+    {"Automática (tamaño de la ventana)", "Auto (window size)", ""},
+    {"1280 x 720", "1280 x 720", "1280x720"},
+    {"1920 x 1080", "1920 x 1080", "1920x1080"},
+    {"2560 x 1440", "2560 x 1440", "2560x1440"},
+    {"3840 x 2160 (4K)", "3840 x 2160 (4K)", "3840x2160"},
+};
+constexpr Choice kOutputs219[] = {
+    {"Automática (tamaño de la ventana)", "Auto (window size)", ""},
+    {"2560 x 1080", "2560 x 1080", "2560x1080"},
+    {"3440 x 1440", "3440 x 1440", "3440x1440"},
+    {"3840 x 1600", "3840 x 1600", "3840x1600"},
 };
 
 struct SaveParam {  // OrbisSaveDataParam
@@ -784,6 +799,12 @@ std::string GameLanguage() {
     return DefaultGameLanguage();
 }
 
+/// launcher.ini aspect=21:9, else (before the setting) screen_size=2560x1080.
+bool Ultrawide() {
+    const std::string aspect = g_app.launcher.Get("aspect");
+    return aspect.empty() ? g_app.launcher.Get("screen_size") == "2560x1080" : aspect == "21:9";
+}
+
 void SetEnv(const wchar_t* name, const std::string& value) {
     SetEnvironmentVariableW(name, value.empty() ? nullptr : Widen(value).c_str());
 }
@@ -808,15 +829,17 @@ void StartGame() {
     SetEnv(L"BB_LANGUAGE", GameLanguage());
     SetEnv(L"BB_DISPLAY", a.launcher.Get("display"));
     {
-        // Only the sizes the launcher offers (an older build offered 3440x1440 / 3840x1600 here).
-        const std::string size = a.launcher.Get("screen_size");
-        bool offered = false;
-        for (const auto& c : kScreenSizes)
-            if (size == c.value) offered = true;
-        SetEnv(L"BB_SCREEN_SIZE", offered ? size : "");
-        // The 21:9 outputs are parked too: one saved before is the window's size again.
+        // The game's size from the screen ratio, and only an output of that ratio.
+        const bool wide = Ultrawide();
+        a.launcher.Set("screen_size", wide ? "2560x1080" : "");
+        SetEnv(L"BB_SCREEN_SIZE", wide ? "2560x1080" : "");
         const std::string output = a.game.Get("output_size");
-        if (output == "2560x1080" || output == "3440x1440" || output == "3840x1600") {
+        bool offered = false;
+        for (const auto& c : kOutputs169)
+            if (!wide && output == c.value) offered = true;
+        for (const auto& c : kOutputs219)
+            if (wide && output == c.value) offered = true;
+        if (!offered) {
             a.game.Set("output_size", "");
             SaveGameIni();
         }
@@ -1853,29 +1876,29 @@ void SettingsTab() {
                "Fewer hitches when an effect is first seen; an effect may show up a frame late."));
 
     Section(T("Pantalla", "Display"));
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
-    ChoiceCombo(T("Resolución del juego", "Game resolution"), "screen_size", kScreenSizes, "");
-    HelpMarker(T("La resolución a la que dibuja el juego. 2560 x 1080 amplía la vista a los lados para "
-                 "pantallas 21:9; Salida la agranda luego al tamaño de tu monitor.",
-                 "The resolution the game draws at. 2560 x 1080 widens the view at the sides for 21:9 "
-                 "screens; Output then enlarges it to your monitor's size."));
     {
-        // The output size (bbport.ini output_size): the frame FSR 1 (or a plain scale) draws,
-        // then fitted to the window. Auto: the window's size. With the game at 2560x1080 the 21:9
-        // outputs are FSR 1's upscale of it.
-        static constexpr Choice kOutputs[] = {
-            {"Automática (tamaño de la ventana)", "Auto (window size)", ""},
-            {"1280 x 720 (16:9)", "1280 x 720 (16:9)", "1280x720"},
-            {"1920 x 1080 (16:9)", "1920 x 1080 (16:9)", "1920x1080"},
-            {"2560 x 1440 (16:9)", "2560 x 1440 (16:9)", "2560x1440"},
-            {"3840 x 2160 (16:9, 4K)", "3840 x 2160 (16:9, 4K)", "3840x2160"},
-            // The 21:9 outputs are parked with the game's 21:9 size (HANDOFF.md).
-        };
-        if (GameChoiceCombo(T("Salida", "Output"), "output_size", kOutputs, "", 18.0f)) SaveGameIni();
-        HelpMarker(T("El tamaño final de la imagen; FSR 1 la agranda hasta él. Para 21:9, pon la resolución "
-                     "del juego en 2560 x 1080 y aquí el tamaño de tu monitor.",
-                     "The picture's final size; FSR 1 enlarges it to this. For 21:9, set the game "
-                     "resolution to 2560 x 1080 and this to your monitor's size."));
+        const bool was_wide = Ultrawide();
+        if (a.launcher.Get("aspect").empty()) a.launcher.Set("aspect", was_wide ? "21:9" : "16:9");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+        ChoiceCombo(T("Proporción de pantalla", "Screen ratio"), "aspect", kRatios, "16:9");
+        HelpMarker(T("La forma de tu pantalla. 21:9 dibuja el juego a 2560 x 1080, con más vista a los lados, "
+                     "y deja los menús, el HUD y los vídeos en 16:9 en el centro.",
+                     "Your screen's shape. 21:9 draws the game at 2560 x 1080, with more to see at the sides, "
+                     "and keeps menus, the HUD and videos 16:9 in the middle."));
+        const bool wide = Ultrawide();
+        if (wide != was_wide) {
+            a.launcher.Set("screen_size", wide ? "2560x1080" : "");
+            a.game.Set("output_size", "");  // the other ratio's sizes
+            SaveLauncher();
+            SaveGameIni();
+        }
+        ImGui::TextColored(kGrey, "%s %s", T("Resolución del juego:", "Game resolution:"),
+                           wide ? "2560 x 1080 (21:9)" : "1920 x 1080 (16:9)");
+        const bool changed = wide ? GameChoiceCombo(T("Salida", "Output"), "output_size", kOutputs219, "", 18.0f)
+                                  : GameChoiceCombo(T("Salida", "Output"), "output_size", kOutputs169, "", 18.0f);
+        if (changed) SaveGameIni();
+        HelpMarker(T("El tamaño final de la imagen; FSR 1 la agranda hasta él. Elige el tamaño de tu monitor.",
+                     "The picture's final size; FSR 1 enlarges it to this. Pick your monitor's size."));
     }
     {
         // temporal=off|fsr1 (bbport.ini). FSR 3, FSR 4 and DLSS (and frame generation) read CTR's
