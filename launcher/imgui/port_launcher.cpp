@@ -2147,7 +2147,7 @@ private:
                 SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
             SwitchRow("Detailed logs", "A log with frame statistics each time you play.", &settings_.frame_stats);
             SwitchRow("DLC", "The DLC packs in the port's dlc folder.", &settings_.dlc, true);
-            SwitchRow("Skip intro logos", "Straight to the title screen at start.", &settings_.skip_logos, false);
+            SwitchRow("Skip intro logos", "The legal notice and logos at start.", &settings_.skip_logos, false);
             Row("Shader cache", "Rebuilt at the next start, with some stutter at first.", false, kControlW, kControlH, [&](float x, float y) {
                 if (Button("##cache", x, y, kControlW, kControlH, "Clear the shader cache", Look::Lined, 14)) ClearCache();
             });
@@ -2323,7 +2323,7 @@ private:
             {"FPS box opacity", "100% is a solid box, 0% only the numbers. In the game, the port's own menu (L3 + R3, or Insert) sets it finer, and you can see it change."},
             {"Detailed logs", "Keeps a log with frame statistics in the logs folder each time you play. Turn it on to report a problem, then off again."},
             {"DLC", "Off starts the game without the DLC packs in the port's dlc folder. The old launcher lists them and turns them on one by one."},
-            {"Skip intro logos", "Skips the Activision, Marvel, High Moon and Iron Galaxy movies at start: the game shows its own blank movie in their place. The title screen and the story's movies still play."},
+            {"Skip intro logos", "Skips the legal notice and the High Moon, Activision, Iron Galaxy and Marvel movies at start. The main menu still takes a few seconds to load; the story's movies still play."},
             {"Shader cache", "Rebuilds the game's shaders at the next start, so it stutters at first. Use it once if the picture looks broken after an update."},
             {"Data folder", "The port's own folder: your settings, profiles, saves, trophies and shader cache."}};
         for (const auto& a : about) if (title == a[0]) return a[1];

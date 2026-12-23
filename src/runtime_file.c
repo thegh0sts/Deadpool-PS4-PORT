@@ -128,20 +128,22 @@ void runtime_file_configure(const char *app0,const char *user) {
         runtime_file_mount(guest,path);
     }
 }
-/* deadpool-port: BB_SKIP_LOGOS=1 (launcher: Skip the intro logos): the startup movies
- * Movies/Logo_*.bik (Activision, Marvel, High Moon, Iron Galaxy) are the game's own Movies/Blank.bik,
- * a few frames of black, so the game goes on to the title screen at once. */
-static void skip_logo(char *path,size_t size) {
+/* deadpool-port: BB_SKIP_LOGOS=1 (launcher: Skip intro logos): the startup movies are reported
+ * missing, so the game skips them at once: the legal notice (Movies/TF_InitialStartup*.bik) and
+ * the logos (Movies/Logo_*.bik: High Moon, Activision, Iron Galaxy, Marvel). The game already
+ * looks for a Logo_X_PS4_int.bik that isn't in the dump and goes on without it. Movies/Blank.bik
+ * in their place cost 2 s of black each. */
+static int skip_movie(const char *path) {
     static int on=-1;
     if (on<0) { const char *e=getenv("BB_SKIP_LOGOS"); on=e && e[0]=='1'; }
-    if (!on) return;
-    char *name=strrchr(path,'/');
-    if (!name || name-path<7 || strncasecmp(name-7,"/Movies/",8)) return;
+    if (!on) return 0;
+    const char *name=strrchr(path,'/');
+    if (!name || name-path<7 || strncasecmp(name-7,"/Movies/",8)) return 0;
     const size_t n=strlen(++name);
-    if (n<9 || strncasecmp(name,"Logo_",5) || strcasecmp(name+n-4,".bik")) return;
-    if ((size_t)(name-path)+sizeof("Blank.bik")>size) return;
-    printf("Runtime: intro logo %s skipped (BB_SKIP_LOGOS)\n",name);
-    memcpy(name,"Blank.bik",sizeof("Blank.bik"));
+    if (n<5 || strcasecmp(name+n-4,".bik")) return 0;
+    if (strncasecmp(name,"Logo_",5) && strncasecmp(name,"TF_InitialStartup",17)) return 0;
+    printf("Runtime: startup movie %s skipped (BB_SKIP_LOGOS)\n",name);
+    return 1;
 }
 /* Resolve a guest path to a host path; returns 0 or a host errno. */
 static int translate(const char *guest,char *out,size_t size) {
@@ -151,7 +153,7 @@ static int translate(const char *guest,char *out,size_t size) {
     else snprintf(buffer,sizeof(buffer),"%s",guest);
     for (const char *p=buffer;(p=strstr(p,".."));p+=2)
         if ((p==buffer || p[-1]=='/') && (p[2]==0 || p[2]=='/')) return EACCES;
-    skip_logo(buffer,sizeof(buffer));
+    if (skip_movie(buffer)) return ENOENT;
     pthread_mutex_lock(&lock);
     size_t best=0; const Mount *m=NULL;
     for (size_t i=0;i<mount_count;++i) {

@@ -3658,8 +3658,8 @@ void ToolsTab() {
                  T("Para reportar fallos o tirones: adjunta el archivo de logs\\ en un issue.",
                    "To report crashes or stutter: attach the file from logs\\ to an issue."));
     LauncherFlag("skip_logos", T("Saltar los logos de inicio", "Skip the intro logos"), false,
-                 T("Activision, Marvel, High Moon e Iron Galaxy: directo a la pantalla de título.",
-                   "Activision, Marvel, High Moon and Iron Galaxy: straight to the title screen."));
+                 T("Aviso legal y logos de Activision, Marvel, High Moon e Iron Galaxy: directo al menú.",
+                   "The legal notice and the Activision, Marvel, High Moon and Iron Galaxy logos: straight to the menu."));
 
     Section(T("Caché de shaders", "Shader cache"));
     ImGui::PushTextWrapPos(0.0f);

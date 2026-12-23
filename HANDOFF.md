@@ -275,9 +275,11 @@ screen (Hor+), cutscenes included. BB_CONSTRAINED_ASPECT=1 keeps the game's pill
 
 ## Skip the intro logos (2026-12-23)
 
-The startup movies are TransGame/Movies/Logo_Activision, Logo_Marvel, Logo_HighMoon and
-Logo_IronGalaxy (.bik); the list is in the cooked Coalesced.ini, which is encrypted. Instead,
-`BB_SKIP_LOGOS=1` (launcher.ini `skip_logos`, both launchers: Advanced > Skip intro logos, off by
-default) makes src/runtime_file.c's translate() hand out Movies/Blank.bik (the game's own few frames
-of black) for any Movies/Logo_*.bik; the log says `Runtime: intro logo ... skipped`. The title
-screen (TF_*), the story's movies (DFMV_*) and loading movies are untouched.
+The startup movies are TransGame/Movies/TF_InitialStartup(_DEU/_ESN/_FRA/_ITA).bik (the legal
+notice, Bink 2, 5 s) and Logo_HighMoon, Logo_Activision, Logo_IronGalaxy, Logo_Marvel (.bik); the
+game asks for Logo_X_PS4_int.bik first (not in the dump) and goes on without it. The list itself is
+in the cooked Coalesced.ini, which is encrypted. `BB_SKIP_LOGOS=1` (launcher.ini `skip_logos`, both
+launchers: Advanced > Skip intro logos, off by default) makes src/runtime_file.c's translate()
+report those movies missing (ENOENT), so the game skips them; the log says `Runtime: startup movie
+... skipped`. Handing out Movies/Blank.bik instead (the first version) cost 2 s of black per movie.
+What stays black after them is the main menu loading, which the logos used to cover.
