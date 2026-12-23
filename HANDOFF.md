@@ -353,3 +353,14 @@ registers. Only the Windows launcher wrote it; the new launcher now writes it to
 same format) whenever it decrypts the names (the Trophies page, and at every Play), only when it
 changes. Checked with the player's own trophy00.trp and key: 51 names (0 P "Okay, you can sell the
 game now", 1 B "The first one's free!").
+
+## Open at the end of 2026-12-23
+
+- Xbox button prompts: waiting for the owner's texture dump (`BB_DUMP_TEXTURES=out/textures`, then
+  `python -m zipfile -c out/textures.zip out/textures/`). Plan: find the PlayStation button
+  pictures by content hash, upload the port's own Xbox drawings in their place after the game's
+  upload (Runtime::UploadImage with the port's buffer), setting Auto / PlayStation / Xbox. The dump is
+  game art: never committed.
+- FSR 3.1: investigated, not started. Findings in the project doc claude/fsr31-deadpool.md (the
+  frame, the 96-byte camera block, what's missing). Suggested first step: FSR 3.1 as AA at the
+  same size (trigger before post, Deadpool camera reader, scene-only jitter), to judge ghosting.
