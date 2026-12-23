@@ -20,7 +20,7 @@
 //
 // Development: BB_LAUNCHER_SCREENSHOT=<file.bmp> draws a few frames, saves the last and quits
 // (BB_LAUNCHER_PAGE=settings|trophies|saves and BB_LAUNCHER_TAB=0..5 pick what is shown,
-// BB_LAUNCHER_SIZE=<w>x<h> the window), for checking the layout without a display
+// BB_LAUNCHER_SIZE=<w>x<h> the window, BB_LAUNCHER_SCROLL=<px> how far Settings is scrolled), for checking the layout without a display
 // (SDL_VIDEO_DRIVER=offscreen); with BB_LAUNCHER_PLAY=1 it presses Play first and saves the frame
 // after the game start has ended; BB_LAUNCHER_SAVE=1 saves the settings once.
 
@@ -2250,6 +2250,7 @@ private:
     }
     void SettingsPage() {
         if (next_tab_ >= 0) { tab_ = next_tab_; next_tab_ = -1; reset_sure_ = false; ImGui::SetScrollY(0); }
+        if (frames_ <= 3 && !Env("BB_LAUNCHER_SCROLL").empty()) ImGui::SetScrollY(float(std::atoi(Env("BB_LAUNCHER_SCROLL").c_str())));  // development
         const bool finding = Finding(), plain = !finding && !only_;
         const std::string game = kRenderNames[settings_.render], screen = settings_.Shown();
         const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 0 ? kTabNames[tab_]
@@ -2271,7 +2272,9 @@ private:
             if (!rows_) { Text(X(), y_ + 12, finding ? "No setting matches. Try \xE2\x80\x9Cscreen\xE2\x80\x9D or \xE2\x80\x9Conline\xE2\x80\x9D." : "Everything is at its default.", T().soft, Regular, 15); y_ += 44; }
         }
         const float left = y_;
-        y_ = top + 6;
+        // The side panel stays where it is on screen while the settings scroll under the title.
+        const float stick = ImGui::GetScrollY() / s_;
+        y_ = top + 6 + stick;
         Cards();
         const std::string changed = only_ ? "Show all" : "Show changed (" + std::to_string(changed_count_) + ")";
         const float ax = X() + W() - kAsideW, cw = TextW(changed, SemiBold, 14) + 34;
@@ -2288,7 +2291,7 @@ private:
             else { for (const int i : kTabOrder) Reset(i); reset_sure_ = false; }
         } else if (reset_sure_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) reset_sure_ = false;
         TextCentre(rx, y_, rw, 44, reset, !plain && reset_sure_ ? T().bad : hot_ ? T().text : T().soft, SemiBold, 14);
-        y_ = std::max(left, y_ + 44);
+        y_ = std::max(left, y_ + 44 - stick);  // the page's own length, not the panel's place
         EndPage();
     }
     // The themes, each drawn as a small window in its own colours.
