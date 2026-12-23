@@ -469,6 +469,14 @@ private:
         u32 width = 0, height = 0;
         bool bars = false;
     } ui_pillarbox{};
+    /// deadpool-port (ultrawide): the current draw's first vertex stream and its vertex shader's
+    /// constant buffer 0 (Scaleform's 2D transform), to tell a background bleeding off the
+    /// screen's edge from the HUD's small images (UiBackground).
+    struct UiGeometry {
+        VAddr positions = 0, constants = 0;
+        u32 size = 0, stride = 0, format = 0; ///< format: 1 R16G16Sint, 2 R32G32(B32A32)Sfloat
+    } ui_geometry{};
+    bool UiBackground() const;
     std::array<float, 2> target_scale{1.0f, 1.0f}; ///< pass drawn into the upscaler's output-size images
     const bool host_markers_enabled;
     const bool guest_markers_enabled;

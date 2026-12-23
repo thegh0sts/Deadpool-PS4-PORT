@@ -240,3 +240,14 @@ FPS counter: `gpu/shim/bbport_counter.{h,cpp}` and `FpsCounter` in `bbport_overl
 accent red. `fps_box` (0-100, default 80) in bbport.ini, slider in the in-game menu and the launcher.
 Render height = the picture's height (Deadpool draws at its screen size); `FSR 1.0` / `BILINEAR` from
 `fsr_pass.cpp`.
+
+### Ultrawide: 2D backgrounds that run off the screen's side
+
+The pause menu's red splatter is one Scaleform quad (ps bfc64f5f, BC3 1024x512) whose corners land at
+x -1.04..0.56, y -0.16..1.26 in NDC: on 16:9 it bleeds off the left edge. Squeezed into the centred
+16:9 rectangle it stopped at that edge, with the 3D scene beside it. `Rasterizer::UiBackground`
+works out each 2D draw's NDC box from its first vertex stream (R16G16 Sint, or float) through vs
+constant buffer 0 (x' = x*c0 + y*c4 + c12, y' = x*c1 + y*c5 + c13); a draw that runs past the left
+or right edge and covers a quarter of the screen or more gets black sides (the bars clear) before it.
+`BB_UI_BG=stretch` draws such a background unsqueezed across the whole buffer instead. Checked on
+the four 2560x1080 captures: only the splatter qualifies; the HUD's images are small and inside.

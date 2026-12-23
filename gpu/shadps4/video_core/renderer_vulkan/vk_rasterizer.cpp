@@ -1573,6 +1573,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     bind_prepared = used_prepared;
     motion_draw = pipeline->GetGraphicsKey().motion_vectors;
     motion_geometry = 0;
+    ui_geometry = {};
 
     PrepareRenderState(pipeline);
     if (upscaler->Enabled() && std::popcount(pipeline->GetGraphicsKey().mrt_mask) == 1) {
@@ -1727,6 +1728,20 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             const auto& vp = regs.viewports[0];
             ui_pillarbox = {.scale = inner / float(w), .left = (float(w) - inner) / 2.0f, .width = w, .height = h,
                             .bars = !regs.blend_control[0].enable && 2.0f * vp.xscale >= float(w) - 1.0f};
+            // A big 2D background that runs off the screen's side (the pause menu's splatter) would
+            // stop at the 16:9 edge with the 3D scene beside it: black sides (default), or
+            // BB_UI_BG=stretch draws it across the whole buffer.
+            if (!ui_pillarbox.bars && UiBackground()) {
+                static const bool stretch = [] {
+                    const char* env = std::getenv("BB_UI_BG");
+                    return env && env[0] == 's';
+                }();
+                if (stretch) {
+                    ui_pillarbox = {};
+                } else {
+                    ui_pillarbox.bars = true;
+                }
+            }
         }
     }
     UpdateDynamicState(pipeline, is_indexed);
@@ -2546,6 +2561,25 @@ void Rasterizer::ResolveVertexBuffers(const GraphicsPipeline* pipeline,
                                 : XXH3_64bits(guest_buffers.data(),
                                               guest_buffers.size() * sizeof(AmdGpu::Buffer));
     }
+    // deadpool-port (ultrawide): the first stream of a small draw (a 2D quad), for UiBackground.
+    if (!guest_buffers.empty()) {
+        const auto& vb = guest_buffers[0];
+        const auto dfmt = vb.GetDataFmt();
+        const auto nfmt = vb.GetNumberFmt();
+        const u32 format = dfmt == AmdGpu::DataFormat::Format16_16 && nfmt == AmdGpu::NumberFormat::Sint ? 1
+                           : (dfmt == AmdGpu::DataFormat::Format32_32 ||
+                              dfmt == AmdGpu::DataFormat::Format32_32_32_32) &&
+                                   nfmt == AmdGpu::NumberFormat::Float
+                               ? 2
+                               : 0;
+        if (format && vb.base_address && vb.GetSize() <= 1024 && vb.GetStride() >= 4 &&
+            memory->IsValidGpuMapping(vb.base_address, 0)) {
+            ui_geometry.positions = vb.base_address;
+            ui_geometry.size = u32(memory->ClampRangeSize(vb.base_address, vb.GetSize()));
+            ui_geometry.stride = u32(vb.GetStride());
+            ui_geometry.format = format;
+        }
+    }
     // deadpool-port: every draw's vertex streams.
     if (FrameCapture::Active()) {
         u32 slot = 0;
@@ -2924,6 +2958,12 @@ void Rasterizer::BindBuffers(const Shader::Info& stage, const PreparedStage* pre
         const RingBinding* ring = num_ring_stages ? FindRingBinding(stage, buffer_index) : nullptr;
         if (ring) {
             // Copied by the GPU command thread into the constant ring (read-only).
+            // deadpool-port (ultrawide): the vertex shader's 2D transform, for UiBackground.
+            if (buffer_index == 0 && stage.sw_stage == Shader::SwStage::Vertex && !desc.IsSpecial() &&
+                ring->address && ring->size >= 64 && ring->size <= 256 &&
+                memory->IsValidGpuMapping(ring->address, 0)) {
+                ui_geometry.constants = ring->address;
+            }
             // deadpool-port: small constant buffers of every stage in the frame capture.
             if (FrameCapture::Active() && !desc.IsSpecial() && ring->address &&
                 ring->size <= 256 && memory->IsValidGpuMapping(ring->address, 0)) {
@@ -4268,6 +4308,43 @@ void Rasterizer::UpdateDynamicState(const GraphicsPipeline* pipeline, const bool
                              instance.IsDynamicColorWriteMaskSupported(),
                              instance.IsAttachmentFeedbackLoopLayoutSupported(),
                              [&](auto&& command) { scheduler.Record(std::move(command)); });
+}
+
+// deadpool-port (ultrawide): the current 2D draw covers at least a quarter of the screen and runs
+// past its left or right edge, by its vertex positions (R16G16 Sint twips or float) through the
+// vertex shader's matrix in constant buffer 0 (x' = x*c0 + y*c4 + c12, y' = x*c1 + y*c5 + c13,
+// Scaleform's layout). The HUD's images are small and inside the screen.
+bool Rasterizer::UiBackground() const {
+    const auto& g = ui_geometry;
+    if (!g.positions || !g.constants || !g.format || g.size < g.stride * 3) {
+        return false;
+    }
+    const auto* c = reinterpret_cast<const float*>(g.constants);
+    const auto* bytes = reinterpret_cast<const u8*>(g.positions);
+    float min_x = 1e30f, max_x = -1e30f, min_y = 1e30f, max_y = -1e30f;
+    for (u32 o = 0; o + 8 <= g.size && o / g.stride < 64; o += g.stride) {
+        float x, y;
+        if (g.format == 1) {
+            s16 v[2];
+            std::memcpy(v, bytes + o, sizeof(v));
+            x = v[0], y = v[1];
+        } else {
+            std::memcpy(&x, bytes + o, 4);
+            std::memcpy(&y, bytes + o + 4, 4);
+        }
+        const float nx = x * c[0] + y * c[4] + c[12], ny = x * c[1] + y * c[5] + c[13];
+        if (!std::isfinite(nx) || !std::isfinite(ny)) {
+            return false;
+        }
+        min_x = std::min(min_x, nx), max_x = std::max(max_x, nx);
+        min_y = std::min(min_y, ny), max_y = std::max(max_y, ny);
+    }
+    if (min_x > max_x || (min_x > -1.001f && max_x < 1.001f)) {
+        return false;
+    }
+    const float w = std::min(max_x, 1.0f) - std::max(min_x, -1.0f);
+    const float h = std::min(max_y, 1.0f) - std::max(min_y, -1.0f);
+    return w > 0.0f && h > 0.0f && w * h >= 1.0f;  // a quarter of the 2 x 2 screen
 }
 
 // deadpool-port: BB_UI_16_9=0 leaves menus, the HUD and videos stretched across a wide display buffer.
