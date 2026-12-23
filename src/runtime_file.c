@@ -128,6 +128,21 @@ void runtime_file_configure(const char *app0,const char *user) {
         runtime_file_mount(guest,path);
     }
 }
+/* deadpool-port: BB_SKIP_LOGOS=1 (launcher: Skip the intro logos): the startup movies
+ * Movies/Logo_*.bik (Activision, Marvel, High Moon, Iron Galaxy) are the game's own Movies/Blank.bik,
+ * a few frames of black, so the game goes on to the title screen at once. */
+static void skip_logo(char *path,size_t size) {
+    static int on=-1;
+    if (on<0) { const char *e=getenv("BB_SKIP_LOGOS"); on=e && e[0]=='1'; }
+    if (!on) return;
+    char *name=strrchr(path,'/');
+    if (!name || name-path<7 || strncasecmp(name-7,"/Movies/",8)) return;
+    const size_t n=strlen(++name);
+    if (n<9 || strncasecmp(name,"Logo_",5) || strcasecmp(name+n-4,".bik")) return;
+    if ((size_t)(name-path)+sizeof("Blank.bik")>size) return;
+    printf("Runtime: intro logo %s skipped (BB_SKIP_LOGOS)\n",name);
+    memcpy(name,"Blank.bik",sizeof("Blank.bik"));
+}
 /* Resolve a guest path to a host path; returns 0 or a host errno. */
 static int translate(const char *guest,char *out,size_t size) {
     if (!guest || !*guest) return ENOENT;
@@ -136,6 +151,7 @@ static int translate(const char *guest,char *out,size_t size) {
     else snprintf(buffer,sizeof(buffer),"%s",guest);
     for (const char *p=buffer;(p=strstr(p,".."));p+=2)
         if ((p==buffer || p[-1]=='/') && (p[2]==0 || p[2]=='/')) return EACCES;
+    skip_logo(buffer,sizeof(buffer));
     pthread_mutex_lock(&lock);
     size_t best=0; const Mount *m=NULL;
     for (size_t i=0;i<mount_count;++i) {

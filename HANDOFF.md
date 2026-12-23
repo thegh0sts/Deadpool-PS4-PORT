@@ -272,3 +272,12 @@ The main menu's 3D picture was pillarboxed by the game itself: its camera constr
 (CalcSceneView, image +0x2dc38e `testb $0x2,0x278(camera)`, aspect at 0x280). With screen_size
 wider than 16:9, patches.py turns that `je` (+0x2dc395) into `jmp`, so every camera fills the
 screen (Hor+), cutscenes included. BB_CONSTRAINED_ASPECT=1 keeps the game's pillarboxing.
+
+## Skip the intro logos (2026-12-23)
+
+The startup movies are TransGame/Movies/Logo_Activision, Logo_Marvel, Logo_HighMoon and
+Logo_IronGalaxy (.bik); the list is in the cooked Coalesced.ini, which is encrypted. Instead,
+`BB_SKIP_LOGOS=1` (launcher.ini `skip_logos`, both launchers: Advanced > Skip intro logos, off by
+default) makes src/runtime_file.c's translate() hand out Movies/Blank.bik (the game's own few frames
+of black) for any Movies/Logo_*.bik; the log says `Runtime: intro logo ... skipped`. The title
+screen (TF_*), the story's movies (DFMV_*) and loading movies are untouched.

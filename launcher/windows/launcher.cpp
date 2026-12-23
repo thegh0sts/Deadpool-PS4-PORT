@@ -854,6 +854,7 @@ void StartGame() {
     Pads::Stop();
     SetEnv(L"BB_SAVE_LOG", a.launcher.Flag("save_log", false) ? "1" : "");
     SetEnv(L"BB_DLC", a.launcher.Flag("dlc", true) ? "1" : "0");
+    SetEnv(L"BB_SKIP_LOGOS", a.launcher.Flag("skip_logos", false) ? "1" : "");
     SetEnv(L"BB_DLC_DISABLED", a.launcher.Get("dlc_disabled"));
     SetEnv(L"BB_FULLSCREEN", "");  // bbport.ini's fullscreen= (the menu switch) decides
     SetEnv(L"PYTHONUTF8", "1");
@@ -3656,6 +3657,9 @@ void ToolsTab() {
                                "Save a detailed log (logs\\, with frame statistics)"), false,
                  T("Para reportar fallos o tirones: adjunta el archivo de logs\\ en un issue.",
                    "To report crashes or stutter: attach the file from logs\\ to an issue."));
+    LauncherFlag("skip_logos", T("Saltar los logos de inicio", "Skip the intro logos"), false,
+                 T("Activision, Marvel, High Moon e Iron Galaxy: directo a la pantalla de título.",
+                   "Activision, Marvel, High Moon and Iron Galaxy: straight to the title screen."));
 
     Section(T("Caché de shaders", "Shader cache"));
     ImGui::PushTextWrapPos(0.0f);

@@ -422,7 +422,7 @@ struct Settings {
     std::string monitor_name;  // Monitor: 0 the primary, else its number in SDL's order (launcher.ini display = BB_DISPLAY), and its name
     int monitor = 0;
     bool update_never = true, menu_trace = false, validation = false, dark = true;
-    bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true;
+    bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true, skip_logos = false;
 
     // The ratio (and so the game's size): aspect=, else what screen_size= says (before the setting).
     static int RenderOf(const Ini& ini) {
@@ -451,6 +451,7 @@ struct Settings {
         monitor_name = monitor ? ini.Get("monitor_name") : "";
         frame_stats = ini.Get("save_log") == "1";
         dlc = ini.Get("dlc") != "0";
+        skip_logos = ini.Get("skip_logos") == "1";
         center_cal = ini.Get("pad_center_cal") != "0";
         const std::string inner = ini.Get("pad_deadzone"), outer = ini.Get("pad_deadzone_outer");
         dead_inner = inner.empty() ? kDeadNormal : NearestOf(kDeadValues, int(std::size(kDeadValues)), std::atoi(inner.c_str()));
@@ -478,6 +479,7 @@ struct Settings {
         ini.Set("monitor_name", monitor_name);
         ini.Set("save_log", frame_stats ? "1" : "0");
         ini.Set("dlc", dlc ? "1" : "0");
+        ini.Set("skip_logos", skip_logos ? "1" : "0");
         ini.Set("pad_center_cal", center_cal ? "1" : "0");
         ini.Set("pad_deadzone", std::to_string(inner_saved >= 0 && dead_inner == inner_step ? inner_saved : kDeadValues[dead_inner]));
         ini.Set("pad_deadzone_outer", std::to_string(outer_saved >= 0 && dead_outer == outer_step ? outer_saved : kOuterValues[dead_outer]));
@@ -2145,6 +2147,7 @@ private:
                 SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
             SwitchRow("Detailed logs", "A log with frame statistics each time you play.", &settings_.frame_stats);
             SwitchRow("DLC", "The DLC packs in the port's dlc folder.", &settings_.dlc, true);
+            SwitchRow("Skip intro logos", "Straight to the title screen at start.", &settings_.skip_logos, false);
             Row("Shader cache", "Rebuilt at the next start, with some stutter at first.", false, kControlW, kControlH, [&](float x, float y) {
                 if (Button("##cache", x, y, kControlW, kControlH, "Clear the shader cache", Look::Lined, 14)) ClearCache();
             });
@@ -2211,7 +2214,7 @@ private:
         } else if (tab == 3) {
             // the game folder stays
         } else {
-            settings_.frame_stats = normal.frame_stats; settings_.dlc = normal.dlc;
+            settings_.frame_stats = normal.frame_stats; settings_.dlc = normal.dlc; settings_.skip_logos = normal.skip_logos;
             show_fps_ = true;
             SetPortValue(places_.data, "show_fps", "1");
             fps_box_ = kFpsBoxNormal;
@@ -2320,6 +2323,7 @@ private:
             {"FPS box opacity", "100% is a solid box, 0% only the numbers. In the game, the port's own menu (L3 + R3, or Insert) sets it finer, and you can see it change."},
             {"Detailed logs", "Keeps a log with frame statistics in the logs folder each time you play. Turn it on to report a problem, then off again."},
             {"DLC", "Off starts the game without the DLC packs in the port's dlc folder. The old launcher lists them and turns them on one by one."},
+            {"Skip intro logos", "Skips the Activision, Marvel, High Moon and Iron Galaxy movies at start: the game shows its own blank movie in their place. The title screen and the story's movies still play."},
             {"Shader cache", "Rebuilds the game's shaders at the next start, so it stutters at first. Use it once if the picture looks broken after an update."},
             {"Data folder", "The port's own folder: your settings, profiles, saves, trophies and shader cache."}};
         for (const auto& a : about) if (title == a[0]) return a[1];
