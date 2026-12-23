@@ -1749,6 +1749,24 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
                           num_instances);
             FrameCapture::Note(note);
         }
+        // deadpool-port (ultrawide): on a display buffer, where each draw lands. A full-screen 3D pass
+        // covers it all; menus, the HUD and videos drawn on top are told apart by their viewport,
+        // blending and shaders.
+        if (regs.color_buffers[0] && FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())) {
+            const auto& v = regs.viewports[0];
+            const auto& ws = regs.window_scissor;
+            const auto& gs = regs.generic_scissor;
+            char note[256];
+            std::snprintf(note, sizeof(note),
+                          "\n  display ps %08x idx %u: viewport x %.1f y %.1f w %.1f h %.1f | window scissor "
+                          "%u,%u-%u,%u | generic %u,%u-%u,%u | blend %u",
+                          u32(ps ? ps->pgm_hash : 0), num_indices, double(v.xoffset - v.xscale),
+                          double(v.yoffset - v.yscale), double(2 * v.xscale), double(2 * v.yscale),
+                          u32(ws.top_left_x), u32(ws.top_left_y), u32(ws.bottom_right_x), u32(ws.bottom_right_y),
+                          u32(gs.top_left_x), u32(gs.top_left_y), u32(gs.bottom_right_x), u32(gs.bottom_right_y),
+                          u32(regs.blend_control[0].enable));
+            FrameCapture::Note(note);
+        }
         if (const auto& bc = regs.blend_control[0]; bc.enable && regs.color_buffers[0]) {
             char note[128];
             std::snprintf(note, sizeof(note), "\n  blend ps %08x idx %u: src %u dst %u func %u z %u%u",
