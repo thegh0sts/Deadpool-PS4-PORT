@@ -4355,6 +4355,17 @@ bool OpenNewLauncher() {
     const fs::path bin = fs::is_directory(root / L"bin", ec) ? root / L"bin" : root / L"out";
     const fs::path exe = bin / L"DeadpoolLauncher.exe";
     if (!fs::is_regular_file(exe, ec)) return false;
+    // It links SDL3.dll: beside it in the package, MSYS2's CLANG64 in a source build (out\), which it
+    // inherits on PATH from here, as the game does from LoadState.
+    g_app.bin = bin;
+    const fs::path sdl = SdlDll();
+    if (!fs::is_regular_file(sdl, ec)) return false;  // it couldn't start: this window instead
+    if (sdl.parent_path() != bin) {
+        const DWORD size = GetEnvironmentVariableW(L"PATH", nullptr, 0);
+        std::wstring path(size, L'\0');
+        if (size) path.resize(GetEnvironmentVariableW(L"PATH", path.data(), size));
+        SetEnvironmentVariableW(L"PATH", (sdl.parent_path().wstring() + L";" + path).c_str());
+    }
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
