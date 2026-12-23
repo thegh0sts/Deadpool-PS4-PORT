@@ -33,9 +33,10 @@
 #include "imgui_impl_sdlrenderer3.h"
 
 #include "game.h"
-#define STB_IMAGE_IMPLEMENTATION  // the trophies' pictures (PNG)
+#define STB_IMAGE_IMPLEMENTATION  // the trophies' pictures (PNG), the page background (art\\page.jpg or .png)
 #define STB_IMAGE_STATIC
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
 #define STBI_NO_STDIO
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -1418,11 +1419,12 @@ public:
         const std::string box = PortValue(places_.data, "fps_box");
         if (!box.empty()) fps_box_ = std::clamp((std::atoi(box.c_str()) + 10) / 20, 0, Count(kFpsBoxNames) - 1);
         ListMonitors();
+        LoadPageArt();
         // The port has no updater (scripts/self_update.py): the version button opens the releases page.
         if (!IsFile(Join(Join(places_.root, "scripts"), "self_update.py"))) update_.state = UpdateCheck::Failed;
         else if (Env("BB_LAUNCHER_SCREENSHOT").empty() && !settings_.update_never) update_.Start(places_);
     }
-    ~Launcher() { DropPictures(); }
+    ~Launcher() { DropPictures(); if (page_art_) SDL_DestroyTexture(page_art_); }
     Launcher(const Launcher&) = delete;
     Launcher& operator=(const Launcher&) = delete;
 
@@ -1464,6 +1466,7 @@ public:
         Child("##top", vp->WorkPos, ImVec2(size.x, top_h), T().bg, still, [&] { TopBar(); if (settings) SubBar(); });
         Child(settings ? "##settings" : page_ == Page::Trophies ? "##trophies" : "##saves", ImVec2(vp->WorkPos.x, vp->WorkPos.y + top_h),
               ImVec2(size.x, size.y - bar_h - top_h), T().bg, 0, [&] {
+            PageArt();
             if (settings) SettingsPage();
             else if (page_ == Page::Trophies) TrophiesPage();
             else SavesPage();
@@ -2765,6 +2768,37 @@ private:
             i.picture = {};
         }
     }
+    // The player's own picture behind the pages (art\\page.jpg or art\\page.png beside run.py; not shipped):
+    // it covers the middle section, cropped to keep its shape, and stays put while the page scrolls.
+    void LoadPageArt() {
+        for (const char* name : {"page.jpg", "page.png"}) {
+            size_t length = 0;
+            void* file = SDL_LoadFile(Join(Join(places_.root, "art"), name).c_str(), &length);
+            if (!file) continue;
+            int w = 0, h = 0, channels = 0;
+            unsigned char* rgba = length < (32u << 20) ? stbi_load_from_memory(static_cast<const unsigned char*>(file), int(length), &w, &h, &channels, 4) : nullptr;
+            SDL_free(file);
+            if (!rgba) continue;
+            page_art_ = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, w, h);
+            if (page_art_) {
+                SDL_UpdateTexture(page_art_, nullptr, rgba, w * 4);
+                SDL_SetTextureScaleMode(page_art_, SDL_SCALEMODE_LINEAR);
+                page_art_w_ = float(w), page_art_h_ = float(h);
+            }
+            stbi_image_free(rgba);
+            return;
+        }
+    }
+    void PageArt() {
+        if (!page_art_) return;
+        const ImVec2 p = ImGui::GetWindowPos(), z = ImGui::GetWindowSize();
+        // Cover: the picture's middle, as much as has the section's shape.
+        const float section = z.x / std::max(1.0f, z.y), picture = page_art_w_ / page_art_h_;
+        ImVec2 uv0(0, 0), uv1(1, 1);
+        if (picture > section) { const float u = section / picture; uv0.x = (1 - u) / 2; uv1.x = uv0.x + u; }
+        else { const float v = picture / section; uv0.y = (1 - v) / 2; uv1.y = uv0.y + v; }
+        d_->AddImage(ImTextureID(reinterpret_cast<intptr_t>(page_art_)), p, ImVec2(p.x + z.x, p.y + z.y), uv0, uv1);
+    }
     void DropPictures() {
         for (SDL_Texture* t : pictures_) if (t) SDL_DestroyTexture(t);
         pictures_.clear();
@@ -2877,6 +2911,8 @@ private:
     std::vector<Gamepad> gamepads_;
     Trophies trophies_;
     std::vector<SDL_Texture*> pictures_;
+    SDL_Texture* page_art_ = nullptr;  // LoadPageArt
+    float page_art_w_ = 1, page_art_h_ = 1;
     std::string pictures_game_, key_error_;
     char key_edit_[80] = "", find_[48] = "";
     bool adding_key_ = false, focus_key_ = false, key_save_ = false, only_ = false, reset_sure_ = false;
