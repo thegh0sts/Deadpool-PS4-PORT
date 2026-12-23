@@ -360,9 +360,12 @@ const char* const kLanguageIds[] = {GAME_LANGUAGE_IDS};
 // display sizes offered (bbport.ini output_size), the picture FSR 1 draws and fits to the window.
 const char* const kRatioNames[] = {"16:9", "21:9"};
 const char* const kRatioIds[] = {"16:9", "21:9"};
-const char* const kRenderNames[] = {"1080p", "2560 x 1080"};
-const char* const kRenderIds[] = {"", "2560x1080"};
-constexpr int kRenders = 2;
+// The size the game draws at (launcher.ini screen_size -> BB_SCREEN_SIZE), for each ratio: the first is
+// the PS4's own height. Larger ones draw natively at that size (more render-target memory).
+const char* const kGameNames169[] = {"1080p", "1440p", "4K"};
+const char* const kGameIds169[] = {"", "2560x1440", "3840x2160"};
+const char* const kGameNames219[] = {"2560 x 1080", "3440 x 1440", "3840 x 1600"};
+const char* const kGameIds219[] = {"2560x1080", "3440x1440", "3840x1600"};
 constexpr bool kOnline = false;
 const char* const kDisplayNames169[] = {"Window size", "720p", "1080p", "1440p", "4K"};
 const char* const kDisplayIds169[] = {"", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
@@ -411,6 +414,10 @@ DisplayList Displays(int ratio) {
     return ratio ? DisplayList{kDisplayNames219, kDisplayIds219, Count(kDisplayIds219)}
                  : DisplayList{kDisplayNames169, kDisplayIds169, Count(kDisplayIds169)};
 }
+DisplayList GameSizes(int ratio) {
+    return ratio ? DisplayList{kGameNames219, kGameIds219, Count(kGameIds219)}
+                 : DisplayList{kGameNames169, kGameIds169, Count(kGameIds169)};
+}
 int NearestOf(const int* values, int count, int value) {
     int best = 0;
     for (int i = 1; i < count; ++i) if (std::abs(values[i] - value) < std::abs(values[best] - value)) best = i;
@@ -430,7 +437,7 @@ struct Settings {
     std::string update;  // unused: Deadpool needs no update
     char player[17] = "";
     char shadnet_id[17] = "", shadnet_password[128] = "", join_address[256] = "", host_address[64] = "";  // unused
-    int language = 0, render = 0, display = 0, fps = kFpsNormal, upscaler = 1, sharpness = 0, present = 0;
+    int language = 0, render = 0, size = 0, display = 0, fps = kFpsNormal, upscaler = 1, sharpness = 0, present = 0;
     int dead_inner = kDeadNormal, dead_outer = 0;
     // The dead zones as saved: the Windows launcher sets any percent, kept until a slider here moves.
     int inner_saved = -1, outer_saved = -1, inner_step = -1, outer_step = -1;
@@ -443,10 +450,16 @@ struct Settings {
     // The ratio (and so the game's size): aspect=, else what screen_size= says (before the setting).
     static int RenderOf(const Ini& ini) {
         const std::string aspect = ini.Get("aspect");
-        return aspect.empty() ? IndexOf(kRenderIds, kRenders, ini.Get("screen_size"), 0) : IndexOf(kRatioIds, Count(kRatioIds), aspect, 0);
+        if (!aspect.empty()) return IndexOf(kRatioIds, Count(kRatioIds), aspect, 0);
+        const std::string size = ini.Get("screen_size");
+        for (const char* id : kGameIds219) if (size == id) return 1;
+        return 0;
     }
+    // The game's size in its ratio's list (screen_size; another one is the first, the PS4's height).
+    static int SizeOf(const Ini& ini, int ratio) { return IndexOf(GameSizes(ratio).ids, GameSizes(ratio).count, ini.Get("screen_size"), 0); }
+    const char* GameName() const { return GameSizes(render).names[size]; }
     // The picture sent to the screen: the display size, or the game's own.
-    const char* Shown() const { return display ? Displays(render).names[display] : kRenderNames[render]; }
+    const char* Shown() const { return display ? Displays(render).names[display] : GameName(); }
     void From(const Ini& ini) {
         game = ini.Get("game_dir");
         gamepad = ini.Get("gamepad");
@@ -455,6 +468,7 @@ struct Settings {
         online_mode.clear();
         language = IndexOf(kLanguageIds, Count(kLanguageIds), ini.Get("language"), 0);
         render = RenderOf(ini);
+        size = SizeOf(ini, render);
         display = IndexOf(Displays(render).ids, Displays(render).count, ini.Get("output_size"), 0);
         fps = IndexOf(kFpsLimits, Count(kFpsLimits), ini.Get("fps_limit"), kFpsNormal);
         fov = IndexOf(kFovIds, Count(kFovIds), ini.Get("fov"), kFovNormal);
@@ -485,7 +499,7 @@ struct Settings {
         ini.Set("gamepad_name", gamepad.empty() ? "" : gamepad_name);
         ini.Set("language", kLanguageIds[language]);
         ini.Set("aspect", kRatioIds[render]);
-        ini.Set("screen_size", kRenderIds[render]);
+        ini.Set("screen_size", GameSizes(render).ids[size]);
         ini.Set("output_size", Displays(render).ids[display]);
         ini.Set("fps_limit", kFpsLimits[fps]);
         ini.Set("fov", kFovIds[fov]);
@@ -1264,7 +1278,7 @@ struct Profiles {
     // "1080p to 1440p, FSR 1.0"
     static std::string Summary(const Ini& v) {
         const int ratio = Settings::RenderOf(v);
-        const std::string game = kRenderNames[ratio];
+        const std::string game = GameSizes(ratio).names[Settings::SizeOf(v, ratio)];
         const DisplayList d = Displays(ratio);
         const int display = IndexOf(d.ids, d.count, v.Get("output_size"), 0);
         return game + (display == 0 || game == d.names[display] ? "" : std::string(" to ") + d.names[display]) + ", " +
@@ -2137,7 +2151,9 @@ private:
         if (tab == 0) {
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
-                settings_.display = 0;  // the other ratio's sizes
+                settings_.display = 0, settings_.size = 0;  // the other ratio's sizes
+            const DisplayList g = GameSizes(settings_.render);
+            SliderRow("Game resolution", "The size Deadpool draws at.", &settings_.size, g.names, g.count, normal.size);
             const DisplayList d = Displays(settings_.render);
             SliderRow("Display size", "The picture's final size, then fitted to the window.", &settings_.display, d.names, d.count, normal.display);
             SliderRow("Upscaling", "How the picture is scaled to the display size.", &settings_.upscaler, kUpscalerNames, Count(kUpscalerNames), normal.upscaler);
@@ -2230,7 +2246,7 @@ private:
     void Reset(int tab) {
         const Settings normal;
         if (tab == 0) {
-            settings_.render = normal.render; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
+            settings_.render = normal.render; settings_.size = normal.size; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
             settings_.monitor = 0; settings_.monitor_name.clear(); settings_.fps = normal.fps; settings_.present = normal.present; settings_.async = normal.async;
             settings_.fov = normal.fov;
             for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
@@ -2252,14 +2268,12 @@ private:
         if (next_tab_ >= 0) { tab_ = next_tab_; next_tab_ = -1; reset_sure_ = false; ImGui::SetScrollY(0); }
         if (frames_ <= 3 && !Env("BB_LAUNCHER_SCROLL").empty()) ImGui::SetScrollY(float(std::atoi(Env("BB_LAUNCHER_SCROLL").c_str())));  // development
         const bool finding = Finding(), plain = !finding && !only_;
-        const std::string game = kRenderNames[settings_.render], screen = settings_.Shown();
+        const std::string game = settings_.GameName(), screen = settings_.Shown();
         const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 0 ? kTabNames[tab_]
                                   : game == screen ? game + " picture, shown at full size" : game + " picture, scaled to " + screen;
         const std::string error = renaming_ ? NameError() : "";
         const std::string note = !error.empty() ? error : !plain ? "" : tab_ > 2 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
-        const float nw = std::min(TextW(note, Regular, 13), 420.0f);
-        Text(X(), 22 - 2.5f, title, T().title, Face::Title, 36, W() - nw - 24);
-        TextMid(X() + W() - nw, 22 + 25, note, error.empty() ? T().soft : T().bad, Regular, 13, 420);
+        Text(X(), 22 - 2.5f, title, T().title, Face::Title, 36, W() - 24);
         const float top = 22 + 38 + 14;
         y_ = top;
         rows_ = 0;
@@ -2275,6 +2289,11 @@ private:
         // The side panel stays where it is on screen while the settings scroll under the title.
         const float stick = ImGui::GetScrollY() / s_;
         y_ = top + 6 + stick;
+        if (!note.empty()) {  // where the settings are saved (or the profile name's problem), over the cards
+            const float nw = std::min(TextW(note, Regular, 13), kAsideW);
+            TextMid(X() + W() - nw, y_ + 8, note, error.empty() ? T().soft : T().bad, Regular, 13, kAsideW);
+            y_ += 26;
+        }
         Cards();
         const std::string changed = only_ ? "Show all" : "Show changed (" + std::to_string(changed_count_) + ")";
         const float ax = X() + W() - kAsideW, cw = TextW(changed, SemiBold, 14) + 34;
@@ -2331,7 +2350,17 @@ private:
         static const char* const sizes[] = {
             "Deadpool draws at the PS4's own size, 1920 x 1080. Display size sets the size it's shown at, and FSR 1.0 keeps edges crisp when it's enlarged.",
             "For 21:9 screens: Deadpool draws at 2560 x 1080, the same height with more to see at the sides. Menus, the HUD and videos stay 16:9 in the middle. Set Display size to your monitor's size and FSR 1.0 enlarges it."};
-        if (title == "Game resolution") return sizes[settings_.render];
+        if (title == "Game resolution") {
+            if (settings_.size == 0) return sizes[settings_.render];
+            const std::string id = GameSizes(settings_.render).ids[settings_.size];
+            const int w = std::atoi(id.c_str()), h = std::atoi(id.c_str() + id.find('x') + 1);
+            char times[16];
+            std::snprintf(times, sizeof times, "%.1f", double(w) * h / (1920.0 * 1080.0));
+            return std::string("Deadpool draws at ") + GameSizes(settings_.render).names[settings_.size] + " itself, " + times +
+                   " times the pixels of 1080p: sharper, and much more work for the graphics card." +
+                   (settings_.render ? " The view is widened for 21:9; menus, the HUD and videos stay 16:9 in the middle." : "") +
+                   " If the game doesn't start or looks broken, go back to " + GameSizes(settings_.render).names[0] + ".";
+        }
         static const char* const about[][2] = {
             {"Screen ratio", "Your screen's shape. 21:9 widens the game's view for ultrawide monitors, and offers their sizes under Display size."},
             {"Display size", "The size of the final picture. If it's larger than Game resolution, the picture is scaled up to fit, then fitted to the window. Window size uses the window's or monitor's own size."},
@@ -2365,7 +2394,7 @@ private:
     void Explain(const std::string& title, const std::string& text, const std::vector<Fact>& facts) {
         const std::string about = explain_.empty() ? "" : About(explain_);
         if (about.empty()) Card(title, text, facts, 5);
-        else Card(explain_ == "Game resolution" ? std::string("Playing at ") + kRenderNames[settings_.render] : explain_, about, {}, 5);
+        else Card(explain_ == "Game resolution" ? std::string("Playing at ") + settings_.GameName() : explain_, about, {}, 5);
     }
     void Card(const std::string& title, const std::string& text, const std::vector<Fact>& facts, int least_lines = 0) {
         const float x = X() + W() - kAsideW, w = kAsideW - 36, line = 13.5f * 1.5f, small = 18;
@@ -2400,7 +2429,7 @@ private:
         };
         if (tab_ == 0) {
             pc();
-            Explain(std::string("Playing at ") + kRenderNames[settings_.render], About("Game resolution"), {});
+            Explain(std::string("Playing at ") + settings_.GameName(), About("Game resolution"), {});
         } else if (tab_ == 2) {
             Explain("In the game", "", {{"Port settings", "L3 + R3, or Insert"}});
             Card("In this launcher", "", {{"Pages", "L2 and R2"}, {"Settings tabs", "L1 and R1"}, {"Play", "Start"}});
@@ -2722,7 +2751,7 @@ private:
             for (size_t i = 0; i < n; ++i) TextMid(x + 18, cy + (float(i) - float(n - 1) / 2) * 17, lines[i] + (i == 2 && lines.size() > 3 ? "\xE2\x80\xA6" : ""), ink, Medium, 13);
         } else {
             TextMid(x + 18, cy - 9, lines[0], ink, SemiBold, told ? 13.5f : 15.0f);
-            const std::string game = kRenderNames[settings_.render], screen = settings_.Shown();
+            const std::string game = settings_.GameName(), screen = settings_.Shown();
             const std::string sum = Good() ? game + (game == screen ? "" : " to " + screen) + ", " + kUpscalerNames[settings_.upscaler] + ", " + Active().name + " profile"
                                            : check_.message;
             TextMid(x, cy + 11.5f, sum, T().soft, Regular, 13.5f, left);

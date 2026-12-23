@@ -314,3 +314,14 @@ build only). Menus: the port's in-game menu, Game > Effects; the new launcher, G
 Untested on Windows. In the 2560x1080 gameplay capture the post chain is: #38 copy, #39 1280x540
 downsample, #40/#46 640x270 (DOF with depth, bloom), separable blurs, #52 DOF gather, #53 the final
 tonemap into the LDR target.
+
+## Game resolution (2026-12-23)
+
+The new launcher's Graphics > Picture > Game resolution (launcher.ini screen_size -> BB_SCREEN_SIZE ->
+patches.py screen_size=WxH) offers, per Screen ratio, 16:9: 1080p (the PS4's), 1440p (2560x1440),
+4K (3840x2160); 21:9: 2560x1080, 3440x1440, 3840x1600. The game sizes its back buffers and render
+targets from GScreenWidth/Height, so a larger one draws natively at that size; Hor+ covers the 21:9
+ones (16H/9W, a literal within 0.03%). The Windows launcher's start (GameSize) keeps a screen_size
+of the chosen ratio's list, else the ratio's first. Not tested above 2560x1080: the game's GPU
+memory for 4K render targets (4x 1080p) is unknown. The save note ("Saves to <profile> as you
+change it") is now at the top of the fixed side panel.

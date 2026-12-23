@@ -800,9 +800,22 @@ std::string GameLanguage() {
 }
 
 /// launcher.ini aspect=21:9, else (before the setting) screen_size=2560x1080.
+// The game's sizes for each ratio (launcher.ini screen_size; the new launcher's Game resolution):
+// the first is the PS4's own height.
+const char* const kGameSizes169[] = {"", "2560x1440", "3840x2160"};
+const char* const kGameSizes219[] = {"2560x1080", "3440x1440", "3840x1600"};
 bool Ultrawide() {
     const std::string aspect = g_app.launcher.Get("aspect");
-    return aspect.empty() ? g_app.launcher.Get("screen_size") == "2560x1080" : aspect == "21:9";
+    if (!aspect.empty()) return aspect == "21:9";
+    const std::string size = g_app.launcher.Get("screen_size");
+    for (const char* s : kGameSizes219) if (size == s) return true;
+    return false;
+}
+// screen_size when it is one of the ratio's sizes, else the ratio's first.
+std::string GameSize(bool wide) {
+    const std::string size = g_app.launcher.Get("screen_size");
+    for (const char* s : wide ? kGameSizes219 : kGameSizes169) if (size == s) return size;
+    return wide ? kGameSizes219[0] : kGameSizes169[0];
 }
 
 void SetEnv(const wchar_t* name, const std::string& value) {
@@ -831,8 +844,9 @@ void StartGame() {
     {
         // The game's size from the screen ratio, and only an output of that ratio.
         const bool wide = Ultrawide();
-        a.launcher.Set("screen_size", wide ? "2560x1080" : "");
-        SetEnv(L"BB_SCREEN_SIZE", wide ? "2560x1080" : "");
+        const std::string size = GameSize(wide);
+        a.launcher.Set("screen_size", size);
+        SetEnv(L"BB_SCREEN_SIZE", size);
         const std::string output = a.game.Get("output_size");
         bool offered = false;
         for (const auto& c : kOutputs169)
