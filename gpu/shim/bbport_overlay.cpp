@@ -1024,6 +1024,13 @@ void Menu() {
     }
 
     MenuSection(BbSettings::MenuText("Other", "Прочее"));
+    // deadpool-port: how a trophy shows when the game unlocks one (runtime_services.c trophy_record).
+    if (ImGui::Button(BbSettings::MenuText("Show a test trophy", "Показать тестовый трофей"))) {
+        Notify(BbSettings::MenuText("Trophy unlocked", "Трофей получен"), BbSettings::MenuText("Test trophy", "Тестовый трофей"),
+               BbSettings::MenuText("This is how a trophy shows when you unlock one. Nothing is saved.",
+                                    "Так показывается полученный трофей. Ничего не сохраняется."),
+               3, nullptr, 0);
+    }
     Checkbox(BbSettings::MenuText("FPS counter in corner", "Счётчик FPS в углу"), s.show_fps);
     if (s.show_fps) {
         int box = s.fps_box;
@@ -1162,7 +1169,7 @@ void NoticeBox(const Notice& n, float age) {
     const float in = std::min(age / 0.35f, 1.0f), out = std::clamp((kNoticeSeconds - age) / 0.6f, 0.0f, 1.0f);
     const float alpha = std::min(in, out);
     static const ImVec4 grades[] = {
-        ImVec4(1.0f, 0.54f, 0.12f, 1.0f),  // unknown: the port's orange
+        ImVec4(0.843f, 0.149f, 0.180f, 1.0f),  // unknown: Deadpool red (D7262E)
         ImVec4(0.82f, 0.54f, 0.32f, 1.0f), // bronze
         ImVec4(0.80f, 0.83f, 0.88f, 1.0f), // silver
         ImVec4(1.0f, 0.80f, 0.29f, 1.0f),  // gold
@@ -1185,8 +1192,10 @@ void NoticeBox(const Notice& n, float age) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.118f, 0.133f, 0.188f, 0.95f));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(color.x, color.y, color.z, 0.55f));
+    // deadpool-port: the launcher's black and red (game.h GAME_THEME).
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f * s);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.039f, 0.039f, 0.039f, 0.96f));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.843f, 0.149f, 0.180f, 1.0f));
     ImGui::Begin("##notice", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
@@ -1199,7 +1208,7 @@ void NoticeBox(const Notice& n, float age) {
         dl->AddImageRounded(ImTextureRef(n.texture->GetTexRef()), p, ImVec2(p.x + icon, p.y + icon), ImVec2(0, 0),
                             ImVec2(1, 1), ImGui::GetColorU32(ImVec4(1, 1, 1, 1)), 10.0f * s);
     } else {
-        dl->AddRectFilled(p, ImVec2(p.x + icon, p.y + icon), ImGui::GetColorU32(ImVec4(0.149f, 0.169f, 0.231f, 1.0f)), 10.0f * s);
+        dl->AddRectFilled(p, ImVec2(p.x + icon, p.y + icon), ImGui::GetColorU32(ImVec4(0.078f, 0.078f, 0.078f, 1.0f)), 10.0f * s);
         const float w = icon * 0.5f, x = p.x + icon * 0.25f, top = p.y + icon * 0.2f;
         dl->AddRectFilled(ImVec2(x + w * 0.15f, top), ImVec2(x + w * 0.85f, top + w * 0.55f), c, w * 0.3f,
                           ImDrawFlags_RoundCornersBottom);
@@ -1228,7 +1237,7 @@ void NoticeBox(const Notice& n, float age) {
     ImGui::EndGroup();
     ImGui::End();
     ImGui::PopStyleColor(2);
-    ImGui::PopStyleVar(4);
+    ImGui::PopStyleVar(5);
 }
 
 void TextPrompt() {

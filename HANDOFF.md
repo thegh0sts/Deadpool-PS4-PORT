@@ -325,3 +325,14 @@ ones (16H/9W, a literal within 0.03%). The Windows launcher's start (GameSize) k
 of the chosen ratio's list, else the ratio's first. Not tested above 2560x1080: the game's GPU
 memory for 4K render targets (4x 1080p) is unknown. The save note ("Saves to <profile> as you
 change it") is now at the top of the fixed side panel.
+
+## Trophy pop-ups (2026-12-23)
+
+Already in the base: the game imports sceNpTrophyCreateContext / CreateHandle / RegisterContext /
+UnlockTrophy / GetTrophyUnlockState / Destroy*, answered by src/runtime_services.c. An unlock is
+saved to user/trophies/CUSA03528/unlocked.txt and shown by the overlay (bbgpu_notify ->
+BbOverlay::Notify -> NoticeBox, 7 s at the top: the trophy's picture from sce_sys/trophy/trophy00.trp,
+its grade, and its name and text when the launcher has written trophies.tsv with the player's trophy
+key, else "Trophy #N"). The notice now uses the launcher's black and red, and the port's in-game
+menu (General > Other) has "Show a test trophy" to see it. Not yet seen in a real unlock: a
+main-menu-only run logs no "Runtime: trophies:" line (RegisterContext comes later, or not at all).
