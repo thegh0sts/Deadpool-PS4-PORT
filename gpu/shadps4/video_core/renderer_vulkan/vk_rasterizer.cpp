@@ -1731,7 +1731,18 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             // A big 2D background that runs off the screen's side (the pause menu's splatter) would
             // stop at the 16:9 edge with the 3D scene beside it: black sides (default), or
             // BB_UI_BG=stretch draws it across the whole buffer.
-            if (!ui_pillarbox.bars && UiBackground()) {
+            std::array<float, 4> box{};
+            const bool background = !ui_pillarbox.bars && UiBackground(&box);
+            if (FrameCapture::Active()) {
+                char note[256];
+                std::snprintf(note, sizeof(note),
+                              "\n  ui: ps %08x blend %u bars %u geometry vb %#llx fmt %u size %u stride %u consts %#llx box x %.2f..%.2f y %.2f..%.2f background %u",
+                              ps ? u32(ps->pgm_hash) : 0u, u32(regs.blend_control[0].enable), u32(ui_pillarbox.bars),
+                              (unsigned long long)ui_geometry.positions, ui_geometry.format, ui_geometry.size, ui_geometry.stride,
+                              (unsigned long long)ui_geometry.constants, box[0], box[1], box[2], box[3], u32(background));
+                FrameCapture::Note(note);
+            }
+            if (background) {
                 static const bool stretch = [] {
                     const char* env = std::getenv("BB_UI_BG");
                     return env && env[0] == 's';
@@ -4314,8 +4325,9 @@ void Rasterizer::UpdateDynamicState(const GraphicsPipeline* pipeline, const bool
 // past its left or right edge, by its vertex positions (R16G16 Sint twips or float) through the
 // vertex shader's matrix in constant buffer 0 (x' = x*c0 + y*c4 + c12, y' = x*c1 + y*c5 + c13,
 // Scaleform's layout). The HUD's images are small and inside the screen.
-bool Rasterizer::UiBackground() const {
+bool Rasterizer::UiBackground(std::array<float, 4>* box) const {
     const auto& g = ui_geometry;
+    if (box) *box = {0, 0, 0, 0};
     if (!g.positions || !g.constants || !g.format || g.size < g.stride * 3) {
         return false;
     }
@@ -4339,6 +4351,7 @@ bool Rasterizer::UiBackground() const {
         min_x = std::min(min_x, nx), max_x = std::max(max_x, nx);
         min_y = std::min(min_y, ny), max_y = std::max(max_y, ny);
     }
+    if (box && min_x <= max_x) *box = {min_x, max_x, min_y, max_y};
     if (min_x > max_x || (min_x > -1.001f && max_x < 1.001f)) {
         return false;
     }

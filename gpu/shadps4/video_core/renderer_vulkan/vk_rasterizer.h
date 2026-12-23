@@ -476,7 +476,7 @@ private:
         VAddr positions = 0, constants = 0;
         u32 size = 0, stride = 0, format = 0; ///< format: 1 R16G16Sint, 2 R32G32(B32A32)Sfloat
     } ui_geometry{};
-    bool UiBackground() const;
+    bool UiBackground(std::array<float, 4>* box = nullptr) const; ///< box: NDC x0 x1 y0 y1
     std::array<float, 2> target_scale{1.0f, 1.0f}; ///< pass drawn into the upscaler's output-size images
     const bool host_markers_enabled;
     const bool guest_markers_enabled;
