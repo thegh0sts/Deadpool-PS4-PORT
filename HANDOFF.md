@@ -251,3 +251,17 @@ constant buffer 0 (x' = x*c0 + y*c4 + c12, y' = x*c1 + y*c5 + c13); a draw that 
 or right edge and covers a quarter of the screen or more gets black sides (the bars clear) before it.
 `BB_UI_BG=stretch` draws such a background unsqueezed across the whole buffer instead. Checked on
 the four 2560x1080 captures: only the splatter qualifies; the HUD's images are small and inside.
+
+### Ultrawide: which full-screen 2D is stretched (2026-12-23 captures)
+
+Captures at 2560x1080 (each 2D draw has a `ui:` line with its NDC box and the choice):
+- main menu: the 3D picture, then two full-screen (box exactly ±1) backgrounds (BC1 and BC3
+  1024x512), then the text;
+- loading screen: no 3D picture in the display pass; a full-screen background and a spinner
+  at the bottom right;
+- pause: the 3D picture, then the splatter (box x -1.04..0.56, runs off the left side).
+
+Rules (DrawRecord): a full-screen 2D draw in a pass that has the 3D picture is stretched across the
+buffer (main menu backgrounds, fades); in a pass without it it stays 16:9 with black sides (loading);
+a big one that runs off a side stays 16:9 with black sides (pause). Everything else (text, HUD) stays
+squeezed into the centred 16:9 rectangle. `ui_pass` follows the current target to tell passes apart.

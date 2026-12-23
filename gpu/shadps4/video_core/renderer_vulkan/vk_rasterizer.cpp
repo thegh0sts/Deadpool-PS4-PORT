@@ -1717,41 +1717,44 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     // deadpool-port (ultrawide): on a display buffer wider than 16:9, everything but the 3D picture's copy
     // (the first full-screen draw, ps 2be2e1c1) is 2D the game sized to the whole buffer: Scaleform's
     // menus and HUD (blended) and Bink's videos (opaque, full screen). They go into the centred 16:9
-    // rectangle, as on a 16:9 screen; an opaque full-screen one gets black bars. BB_UI_16_9=0: off.
+    // rectangle, as on a 16:9 screen; an opaque full-screen one gets black bars. Full-screen 2D:
+    //  - in a pass with the 3D picture (the main menu's backgrounds, fades): stretched across the buffer;
+    //  - in a pass without it (loading screens): kept 16:9, black sides;
+    // and a big one that runs off a side (the pause menu's splatter): kept 16:9, black sides.
+    // BB_UI_16_9=0: all of it off.
     ui_pillarbox = {};
-    if (const auto& cb = regs.color_buffers[0]; cb && UiPillarboxEnabled() && FrameCapture::IsDisplayBuffer(cb.Address())) {
-        const u32 w = state.width, h = state.height;  // the attachment's own size (Pitch() is padded)
+    {
+        const auto& cb = regs.color_buffers[0];
         const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
         constexpr u32 ScenePicturePs = 0x2be2e1c1;
-        if (h && u64(w) * 9 > u64(h) * 16 + 9 && !(ps && u32(ps->pgm_hash) == ScenePicturePs)) {
+        const bool scene = ps && u32(ps->pgm_hash) == ScenePicturePs;
+        const VAddr target = cb ? cb.Address() : 0;
+        if (target != ui_pass.target) ui_pass = {.target = target, .scene = false};  // the draws of one pass: one target
+        ui_pass.scene |= scene;
+        const u32 w = state.width, h = state.height;  // the attachment's own size (Pitch() is padded)
+        if (target && UiPillarboxEnabled() && !scene && h && u64(w) * 9 > u64(h) * 16 + 9 &&
+            FrameCapture::IsDisplayBuffer(target)) {
             const float inner = float(h) * 16.0f / 9.0f;
             const auto& vp = regs.viewports[0];
             ui_pillarbox = {.scale = inner / float(w), .left = (float(w) - inner) / 2.0f, .width = w, .height = h,
                             .bars = !regs.blend_control[0].enable && 2.0f * vp.xscale >= float(w) - 1.0f};
-            // A big 2D background that runs off the screen's side (the pause menu's splatter) would
-            // stop at the 16:9 edge with the 3D scene beside it: black sides (default), or
-            // BB_UI_BG=stretch draws it across the whole buffer.
             std::array<float, 4> box{};
-            const bool background = !ui_pillarbox.bars && UiBackground(&box);
-            if (FrameCapture::Active()) {
-                char note[256];
-                std::snprintf(note, sizeof(note),
-                              "\n  ui: ps %08x blend %u bars %u geometry vb %#llx fmt %u size %u stride %u consts %#llx box x %.2f..%.2f y %.2f..%.2f background %u",
-                              ps ? u32(ps->pgm_hash) : 0u, u32(regs.blend_control[0].enable), u32(ui_pillarbox.bars),
-                              (unsigned long long)ui_geometry.positions, ui_geometry.format, ui_geometry.size, ui_geometry.stride,
-                              (unsigned long long)ui_geometry.constants, box[0], box[1], box[2], box[3], u32(background));
-                FrameCapture::Note(note);
+            const bool background = UiBackground(&box);
+            const bool full = box[0] <= -0.99f && box[1] >= 0.99f && box[2] <= -0.99f && box[3] >= 0.99f;
+            const char* choice = ui_pillarbox.bars ? "bars (opaque)" : "16:9";
+            if (!ui_pillarbox.bars && full && ui_pass.scene) {
+                ui_pillarbox = {}, choice = "stretched (full screen over the 3D picture)";
+            } else if (!ui_pillarbox.bars && (full || background)) {
+                ui_pillarbox.bars = true, choice = full ? "bars (full screen, no 3D picture)" : "bars (runs off a side)";
             }
-            if (background) {
-                static const bool stretch = [] {
-                    const char* env = std::getenv("BB_UI_BG");
-                    return env && env[0] == 's';
-                }();
-                if (stretch) {
-                    ui_pillarbox = {};
-                } else {
-                    ui_pillarbox.bars = true;
-                }
+            if (FrameCapture::Active()) {
+                char note[320];
+                std::snprintf(note, sizeof(note),
+                              "\n  ui: ps %08x blend %u scene-pass %u geometry vb %#llx fmt %u size %u stride %u consts %#llx box x %.2f..%.2f y %.2f..%.2f -> %s",
+                              ps ? u32(ps->pgm_hash) : 0u, u32(regs.blend_control[0].enable), u32(ui_pass.scene),
+                              (unsigned long long)ui_geometry.positions, ui_geometry.format, ui_geometry.size, ui_geometry.stride,
+                              (unsigned long long)ui_geometry.constants, box[0], box[1], box[2], box[3], choice);
+                FrameCapture::Note(note);
             }
         }
     }
@@ -1960,7 +1963,8 @@ void Rasterizer::DrawIndirectRecord(const GraphicsPipeline* pipeline, bool is_in
     if (draw_jitter[0] == 0.0f && draw_jitter[1] == 0.0f) {
         draw_jitter = ctr_fsr3->DrawJitter(db_desc.first, false);
     }
-    ui_pillarbox = {};  // indirect draws are the 3D scene's, never the 2D the squeeze is for (DrawRecord)
+    ui_pillarbox = {};
+    ui_pass = {};  // indirect draws are the 3D scene's, never the 2D the squeeze is for (DrawRecord)
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
     scheduler.BeginRendering(state);
