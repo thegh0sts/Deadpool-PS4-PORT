@@ -246,9 +246,13 @@ def hor_plus_writes(value, elf):
     writes=[(site+4,struct.pack('<i',constant-(site+8)))]
     if os.environ.get('BB_CONSTRAINED_ASPECT')!='1':
         address,signature,shift=CONSTRAINED_SITE
-        je=locate({'Address':hex(address),'Signature':signature,'SignatureOffset':str(shift)},
-                  address-EBOOT_BASE,elf)
-        writes.append((je,bytes.fromhex('e9 17 01 00 00 90')))  # jmp to the same target (+0x116 from je's end)
+        try:
+            je=locate({'Address':hex(address),'Signature':signature,'SignatureOffset':str(shift)},
+                      address-EBOOT_BASE,elf)
+        except (ValueError,LookupError) as error:  # not this executable: the cameras keep their bars
+            print(f'Patches: constrained-aspect cameras left as they are ({error})',file=sys.stderr)
+        else:
+            writes.append((je,bytes.fromhex('e9 17 01 00 00 90')))  # jmp to the same target (+0x116 from je's end)
     return writes
 
 

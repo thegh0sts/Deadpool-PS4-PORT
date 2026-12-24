@@ -23,10 +23,11 @@ written yet (`tools/module_imports.py`). See [HANDOFF.md](HANDOFF.md) for where 
 
 ## Which game dumps work
 
-- Deadpool **CUSA03528 version 01.00** (European edition), decrypted: `eboot.bin`, `sce_module`
-  and `sce_sys\param.sfo` in one folder, or PS4 PKG Tool's `Image0` + `Sc0` layout (the launcher
-  flattens it with hard links). `scripts/game_check.py` checks the executable's loaded image.
-- Not yet: the North American edition (CUSA03245). Its profile will be added from a clean dump.
+- Deadpool **version 01.00**, decrypted, from your own console: the European edition
+  **CUSA03528** or the North American edition **CUSA03245** (both run the same executable).
+  `eboot.bin`, `sce_module` and `sce_sys\param.sfo` in one folder, or PS4 PKG Tool's `Image0` +
+  `Sc0` layout (the launcher flattens it with hard links). `scripts/game_check.py` checks the
+  executable's loaded image. The North American edition has English, French and Spanish.
 - Never: modified repacks (60 FPS, Coalesced.ini edits, PSN calls stubbed out; they carry an
   `sce_sys/changeinfo/changeinfo.xml`), encrypted files or an unextracted `.pkg`.
 
@@ -64,7 +65,7 @@ BB_GAME_DIR=/path/to/CUSA03528 bash run.sh
 ```
 
 `run.sh`/`run.py` check the game, prepare the image (`out/`), compile the selected patches and
-start the game. The game folder defaults to `orig/CUSA03528`, else a `Deadpool.PS4-*` folder beside the port (such as `Deadpool.PS4-EU`). Saves and the shader cache go to
+start the game. The game folder defaults to `orig/CUSA03528` (or `orig/CUSA03245`), else a `Deadpool.PS4-*` folder beside the port (such as `Deadpool.PS4-EU`). Saves and the shader cache go to
 `user/`, settings to `bbport.ini`; `BB_DATA_DIR` moves all of them.
 
 Before the first start, `python3 tools/module_imports.py /path/to/CUSA03528` lists the imports

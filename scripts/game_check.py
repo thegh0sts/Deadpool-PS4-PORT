@@ -6,10 +6,13 @@ Profile: Deadpool (High Moon Studios, Unreal Engine 3), the European edition CUS
 executable image, whose hash is the same whatever tool dumped it (the SELF headers around it
 differ). BB_SKIP_GAME_CHECK=1 skips it.
 
-The North American edition (CUSA03245) runs the same 01.00 build; its profile will be added from a
-clean dump. Community repacks of the game (60 FPS, Coalesced.ini edits, network calls stubbed out
-with `xor eax,eax; ret`) change the executable and carry an sce_sys/changeinfo/changeinfo.xml that
-a console dump of the game has not: they are refused as 'modified'.
+The North American edition (CUSA03245, UP0002-CUSA03245_00-DEADPOOLPS400000) runs the same 01.00
+executable: its loaded image is byte for byte the European one (checked 2026-12-24: a repack's
+image differs from it in exactly the repack's 100 changed bytes), so one image hash stands for
+both editions and param.sfo's TITLE_ID says which. Community repacks of the game (60 FPS,
+Coalesced.ini edits, network calls stubbed out with `xor eax,eax; ret`) change the executable and
+carry an sce_sys/changeinfo/changeinfo.xml that a console dump of the game has not: they are
+refused as 'modified'.
 
 Forked from CTR-NitroFueled-PC (GetLostIn), itself a fork of SacredFire; its Crash Team Racing
 profiles were removed on 2026-11-15.
@@ -19,26 +22,36 @@ import os
 import sys
 from pathlib import Path
 
-# image sha256 -> profile. `name` is what the runtime and the GPU menu read (BB_GAME_PROFILE);
-# `modules` are the sce_module PRXs link_modules.py links natively (the executable imports only
-# these two: libSceFace, libSceHand, libSceSmart and libSceS3DConversion ship with the game but
-# are not in its DT_NEEDED list); `patches` says whether patches.py has a patch file for it.
-SUPPORTED = {
+# image sha256 -> what the executable needs. `name` is what the runtime and the GPU menu read
+# (BB_GAME_PROFILE); `modules` are the sce_module PRXs link_modules.py links natively (the executable
+# imports only these two: libSceFace, libSceHand, libSceSmart and libSceS3DConversion ship with the
+# game but are not in its DT_NEEDED list); `patches` says whether patches.py has a patch file for it.
+IMAGES = {
     'a5ec3f24a2951e75f2dafb741b8ebd2c80200e5fd1bd8a26addc78ba0ff3e30d': dict(
-        name='deadpool', title='CUSA03528', version='01.00', game='Deadpool (EU)',
-        content_id='EP0002-CUSA03528_00-DEADPOOLPS400000',
-        languages=('English', 'French', 'Spanish', 'German', 'Italian'),
-        modules=('libc.prx', 'libSceFios2.prx'), patches=False),
+        name='deadpool', version='01.00', modules=('libc.prx', 'libSceFios2.prx'), patches=False),
 }
-BY_TITLE = {p['title']: p for p in SUPPORTED.values()}
-# Editions of the game whose clean image is not known yet: recognised by title so the message can
-# say so, never run.
-KNOWN_TITLES = {
-    'CUSA03245': 'Deadpool (North America)',
+# The editions that run that image, by param.sfo's TITLE_ID.
+EDITIONS = {
+    'CUSA03528': dict(game='Deadpool (EU)', content_id='EP0002-CUSA03528_00-DEADPOOLPS400000',
+                      languages=('English', 'French', 'Spanish', 'German', 'Italian')),
+    'CUSA03245': dict(game='Deadpool (North America)', content_id='UP0002-CUSA03245_00-DEADPOOLPS400000',
+                      languages=('English', 'French', 'Spanish')),
 }
-SUPPORTED_TITLE = 'CUSA03528'
+SUPPORTED_TITLE = 'CUSA03528'  # the edition assumed when param.sfo can't be read
 SUPPORTED_VERSION = '01.00'
 SUPPORTED_IMAGE = 'a5ec3f24a2951e75f2dafb741b8ebd2c80200e5fd1bd8a26addc78ba0ff3e30d'
+# Every supported edition with its image's fields: {title: profile}.
+BY_TITLE = {title: dict(IMAGES[SUPPORTED_IMAGE], title=title, **edition) for title, edition in EDITIONS.items()}
+# Kept for the callers that list what is supported: one profile per edition.
+SUPPORTED = {f'{SUPPORTED_IMAGE}:{title}': p for title, p in BY_TITLE.items()}
+KNOWN_TITLES = {}  # editions recognised by title but not run (none now)
+
+
+def edition_profile(image_hash, title):
+    """The profile for a supported image and an edition's title, else None."""
+    if image_hash not in IMAGES or title not in EDITIONS:
+        return None
+    return dict(IMAGES[image_hash], title=title, **EDITIONS[title])
 
 
 def image_sha256(game):
@@ -59,11 +72,13 @@ def profile(game, image_hash=None):
         image_hash = image_hash or image_sha256(game)
     except (OSError, ValueError, IndexError, StopIteration, KeyError):
         image_hash = None
-    if image_hash in SUPPORTED:
-        return dict(SUPPORTED[image_hash])
+    title = sfo_info(game).get('TITLE_ID', SUPPORTED_TITLE)
+    found = edition_profile(image_hash, title)
+    if found:
+        return found
     if os.environ.get('BB_SKIP_GAME_CHECK') != '1':
         return None
-    return BY_TITLE.get(sfo_info(game).get('TITLE_ID'))
+    return dict(BY_TITLE[title]) if title in BY_TITLE else None
 
 
 def sfo_info(game):
@@ -105,9 +120,13 @@ def problem(game, image_hash=None):
         image_hash = image_hash or image_sha256(game)
     except (OSError, ValueError, IndexError, StopIteration, KeyError):
         return 'unreadable', title, version
-    if image_hash in SUPPORTED:
+    # A repack's list of community changes: refused even when the executable itself is untouched
+    # (data-only repacks: Coalesced.ini edits and the like). A console dump of 01.00 has none.
+    if changeinfo(game) is not None:
+        return 'modified', title, version
+    if image_hash in IMAGES and (title in EDITIONS or title == '?'):
         return None
-    if changeinfo(game) is not None or title in BY_TITLE:
+    if changeinfo(game) is not None or title in EDITIONS:
         return 'modified', title, version
     if title in KNOWN_TITLES:
         return 'unsupported_edition', title, version
@@ -143,7 +162,7 @@ if __name__ == '__main__':
         print(info.get('TITLE_ID', SUPPORTED_TITLE), info.get('APP_VER', SUPPORTED_VERSION))
         sys.exit()
     if args[:1] == ['--modules']:
-        found = profile(Path(args[1]) if len(args) > 1 else Path('.')) or SUPPORTED[SUPPORTED_IMAGE]
+        found = profile(Path(args[1]) if len(args) > 1 else Path('.')) or BY_TITLE[SUPPORTED_TITLE]
         print(' '.join(found['modules']))
         sys.exit()
     game = Path(args[0]) if args else Path('.')

@@ -607,6 +607,15 @@ FolderCheck CheckFolder(const std::string& folder, const std::string& update = "
                         : "This is " + sfo.title + ", not " GAME_NAME " " GAME_TITLE_ID " (" GAME_REGION ").";
         return c;
     }
+#if GAME_DEADPOOL
+    // A repack lists its community changes here; a console dump of 01.00 has none (scripts/game_check.py
+    // refuses it at Play too, and any executable that isn't the original).
+    if (IsFile(Join(Join(Join(folder, "sce_sys"), "changeinfo"), "changeinfo.xml"))) {
+        c.state = FolderState::OtherGame;
+        c.message = "This looks like a modified repack (it has sce_sys\\changeinfo). Use your own dump of the game.";
+        return c;
+    }
+#endif
     // The update folder the player chose (dumped somewhere else): merged over this folder at Play.
     if (!update.empty() && update != folder) {
         Sfo patch;
@@ -1024,13 +1033,18 @@ bool SetPortValues(const std::string& data, const std::vector<std::pair<std::str
 // The names for the game's own trophy notice: <data>/user/trophies/<title>/trophies.tsv, as the Windows
 // launcher writes it ("#source", "#lang", then id, grade, hidden, name, detail; src/runtime_services.c
 // reads it when the game registers its trophies). Written only when it changes.
-void WriteTrophyNames(const std::string& data, const std::vector<TrophyItem>& named) {
+// The dump's own title (its param.sfo), for its folders under user\: either supported edition.
+std::string TitleOf(const std::string& game) {
+    Sfo sfo;
+    return !game.empty() && ReadSfo(game, sfo) && (sfo.title == GAME_TITLE_ID || sfo.title == GAME_TITLE_ID_2) ? sfo.title : GAME_TITLE_ID;
+}
+void WriteTrophyNames(const std::string& data, const std::string& title, const std::vector<TrophyItem>& named) {
     const auto clean = [](std::string v) { for (char& c : v) if (c == '\t' || c == '\r' || c == '\n') c = ' '; return v; };
     std::string out = "#source\tkey\n#lang\tint\n";
     for (const auto& n : named)
         out += std::to_string(n.id) + "\t" + std::string(1, n.grade ? n.grade : '?') + "\t" + (n.hidden ? "1" : "0") + "\t" +
                clean(n.name) + "\t" + clean(n.detail) + "\n";
-    const std::string folder = Join(Join(Join(data, "user"), "trophies"), GAME_TITLE_ID), path = Join(folder, "trophies.tsv");
+    const std::string folder = Join(Join(Join(data, "user"), "trophies"), title), path = Join(folder, "trophies.tsv");
     if (LoadText(path) == out) return;
     SDL_CreateDirectory(folder.c_str());
     if (!SDL_SaveFile(path.c_str(), out.data(), out.size())) SDL_Log("trophies.tsv: %s", SDL_GetError());
@@ -1040,7 +1054,7 @@ Trophies LoadTrophies(const std::string& game, const std::string& data, bool pic
     // Unlocks: <data>/user/trophies/<title>/unlocked.txt, "<id> <unix time>" lines (src/runtime_services.c).
     std::vector<Sint64> unlocked(128, 0);
     {
-        const std::string lines = LoadText(Join(Join(Join(Join(data, "user"), "trophies"), GAME_TITLE_ID), "unlocked.txt"));
+        const std::string lines = LoadText(Join(Join(Join(Join(data, "user"), "trophies"), TitleOf(game)), "unlocked.txt"));
         for (size_t at = 0; at < lines.size();) {
             size_t end = lines.find('\n', at);
             if (end == std::string::npos) end = lines.size();
@@ -1140,7 +1154,7 @@ Trophies LoadTrophies(const std::string& game, const std::string& data, bool pic
         p = tag_end;
     }
     t.have_names = !named.empty();
-    if (t.have_names) WriteTrophyNames(data, named);
+    if (t.have_names) WriteTrophyNames(data, TitleOf(game), named);
     for (int id = 0; id < count; ++id) {
         TrophyItem item;
         item.id = id;
@@ -2221,7 +2235,7 @@ private:
         }
     }
     void ClearCache() {
-        const std::string cache = Join(Join(Join(places_.data, "user"), "cache"), GAME_TITLE_ID);
+        const std::string cache = Join(Join(Join(places_.data, "user"), "cache"), TitleOf(settings_.game));
         if (!IsDir(cache)) { Report("The shader cache is already empty.", Tone::Plain); return; }
         if (RemoveTree(cache)) Report("Shader cache cleared. The next start rebuilds it.", Tone::Ok);
         else Report("The shader cache couldn't be cleared: " + std::string(SDL_GetError()), Tone::Bad);

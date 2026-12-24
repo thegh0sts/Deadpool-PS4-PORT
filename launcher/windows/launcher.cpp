@@ -49,8 +49,8 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// Deadpool, the European edition (CUSA03528 01.00): the one scripts/game_check.py accepts. The
-// North American edition (CUSA03245) is recognised so the check can say it is not supported yet.
+// Deadpool 01.00: the European edition (CUSA03528) and the North American one (CUSA03245), which run
+// the same executable (scripts/game_check.py). kTitleId: the one assumed without a game folder.
 constexpr const char* kTitleId = "CUSA03528";
 constexpr const char* kTitleIds[] = {"CUSA03528", "CUSA03245"};
 bool IsGameTitle(const std::string& title) {
@@ -1243,7 +1243,7 @@ std::string ImportSaves(const fs::path& from) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Patches: every eboot patch for the game's title (CUSA03528) 01.00 in patches\*.xml (shadPS4/GoldHEN XML format).
+// Patches: every eboot patch for the game's title (CUSA03528 or CUSA03245) 01.00 in patches\*.xml (shadPS4/GoldHEN XML format).
 // Patches with a bbport.ini key (shared with the in-game menu, scripts/patches.py GAME_PATCH_KEYS)
 // are listed in kIniPatches (none for Deadpool yet); others are switched in patches.json
 // ({"enabled": [...], "disabled": [...]}), as scripts/patches.py reads.
@@ -1727,9 +1727,9 @@ void PlayTab() {
             ImGui::TextColored(kRed, "%s: %s", PathText(a.game_dir).c_str(), Describe(a.game_info).c_str());
         }
         ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextUnformatted(T("Necesitas tu propio dump de PS4 de Deadpool: la edición europea CUSA03528, versión 01.00. "
+        ImGui::TextUnformatted(T("Necesitas tu propio dump de PS4 de Deadpool 01.00: la edición europea CUSA03528 o la norteamericana CUSA03245. "
                                  "Elige la carpeta con eboot.bin (o la de PS4 PKG Tool, con Image0 y Sc0).",
-                                 "You need your own PS4 dump of Deadpool: the European edition CUSA03528, version 01.00. "
+                                 "You need your own PS4 dump of Deadpool 01.00: the European edition CUSA03528 or the North American CUSA03245. "
                                  "Choose the folder with eboot.bin (or PS4 PKG Tool's, with Image0 and Sc0)."));
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
@@ -1968,10 +1968,10 @@ void SettingsTab() {
     if (a.launcher.Get("language") != GameLanguage()) a.launcher.Set("language", GameLanguage());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
     ChoiceCombo(T("Idioma del juego", "Game language"), "language", kGameLanguages, DefaultGameLanguage());
-    HelpMarker(T("Los idiomas que trae la edición europea (CUSA03528): inglés, francés, español, alemán e italiano. "
-                 "Se aplica al pulsar Jugar.",
-                 "The languages the European edition (CUSA03528) has: English, French, Spanish, German and Italian. "
-                 "Applied when you press Play."));
+    HelpMarker(T("La edición europea (CUSA03528) trae inglés, francés, español, alemán e italiano; la norteamericana "
+                 "(CUSA03245), inglés, francés y español (con alemán o italiano se ve en inglés). Se aplica al pulsar Jugar.",
+                 "The European edition (CUSA03528) has English, French, Spanish, German and Italian; the North American "
+                 "one (CUSA03245) English, French and Spanish (German or Italian shows English). Applied when you press Play."));
 }
 
 void PatchesTab() {
@@ -2023,9 +2023,9 @@ void PatchesTab() {
     Section(T("Añadir parches", "Add patches"));
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(T("Copia archivos .xml de parches en formato shadPS4 (como los de PS-Game-Patch o GoldHEN) en la "
-                             "carpeta patches y pulsa Recargar. Solo aparecen los que son para CUSA03528 versión 01.00.",
+                             "carpeta patches y pulsa Recargar. Solo aparecen los que son para tu edición (CUSA03528 o CUSA03245) versión 01.00.",
                              "Copy patch .xml files in shadPS4 format (like PS-Game-Patch's or GoldHEN's) into the patches "
-                             "folder and press Reload. Only those for CUSA03528 version 01.00 are listed."));
+                             "folder and press Reload. Only those for your edition (CUSA03528 or CUSA03245) version 01.00 are listed."));
     ImGui::PopTextWrapPos();
     if (ImGui::Button(T("Abrir la carpeta de parches", "Open the patches folder"))) {
         std::error_code ec;
@@ -2231,8 +2231,8 @@ DlcInfo DescribeDlc(const fs::path& path) {
     d.label = dash == std::string::npos ? std::string() : content.substr(dash + 1);
     d.title = get("TITLE");
     if (!IsGameTitle(get("TITLE_ID")) || get("CATEGORY") != "ac" || d.label.size() != 16) {
-        d.problem = T("no es un DLC de Deadpool (CUSA03528)",
-                      "not a Deadpool (CUSA03528) DLC");
+        d.problem = T("no es un DLC de Deadpool (CUSA03528 o CUSA03245)",
+                      "not a Deadpool (CUSA03528 or CUSA03245) DLC");
         return d;
     }
     if (d.title.empty()) d.title = d.label;
@@ -2303,9 +2303,9 @@ void DlcTab() {
                              "aquí al iniciar (solo la licencia: el contenido tiene que estar en el juego).",
                              "Optional: the game runs the same without DLC. The port reports the DLC you add here installed "
                              "at start (the license only: their content has to be in the game)."));
-    ImGui::TextColored(kGrey, "%s", T("Usa tus propios paquetes DLC de PS4 (.pkg) de CUSA03528. Se copian a la carpeta dlc del "
+    ImGui::TextColored(kGrey, "%s", T("Usa tus propios paquetes DLC de PS4 (.pkg) de tu edición (CUSA03528 o CUSA03245). Se copian a la carpeta dlc del "
                                       "port; tus archivos originales no cambian.",
-                                      "Use your own PS4 DLC packages (.pkg) for CUSA03528. They are copied into the port's "
+                                      "Use your own PS4 DLC packages (.pkg) for your edition (CUSA03528 or CUSA03245). They are copied into the port's "
                                       "dlc folder; your original files are not changed."));
     ImGui::PopTextWrapPos();
     ImGui::Spacing();

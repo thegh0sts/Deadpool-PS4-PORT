@@ -364,3 +364,19 @@ game now", 1 B "The first one's free!").
 - FSR 3.1: investigated, not started. Findings in the project doc claude/fsr31-deadpool.md (the
   frame, the 96-byte camera block, what's missing). Suggested first step: FSR 3.1 as AA at the
   same size (trigger before post, Deadpool camera reader, scene-only jitter), to judge ghosting.
+
+## Two editions: EU CUSA03528 and North America CUSA03245 (2026-12-24)
+
+Both are 01.00 with the same executable: a North American repack's loaded image differs from the
+European one in exactly the repack's 100 changed bytes (31 PSN/net imports stubbed with
+`xor eax,eax; ret` / `mov eax,-1; ret`, and sceVideoOutSetFlipRate's rate 1 -> 0 at image+0x741aa1),
+so a clean CUSA03245 dump has image a5ec3f24... too. game_check.py: IMAGES (the image's needs) x
+EDITIONS (title -> content id, languages; NA: English, French, Spanish); the title comes from
+param.sfo. Refused as 'modified': another image with either title, and any folder with
+sce_sys/changeinfo/changeinfo.xml (also data-only repacks). The new launcher (game.h
+GAME_TITLE_ID_2) accepts both, refuses a changeinfo folder on sight, and uses the dump's own title
+for user/trophies/<title> and user/cache/<title> (TitleOf); the Windows launcher already followed
+the folder's title (saves, cache, DLC, patches). The runtime takes its title from param.sfo. Not run
+with a real CUSA03245 dump (none here); checked with the EU files under a US param.sfo.
+Also: patches.py's constrained-aspect site is optional (a missing site is reported; the widescreen
+writes stay), which fixed two ScreenSize tests failing since 2026-12-23.

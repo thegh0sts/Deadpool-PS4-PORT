@@ -42,12 +42,12 @@ class GameCheckTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def supported(self, game):
-        """game_check.SUPPORTED with the fixture's image standing in for the EU executable."""
-        return {game_check.image_sha256(game): game_check.SUPPORTED[game_check.SUPPORTED_IMAGE]}
+        """game_check.IMAGES with the fixture's image standing in for the 01.00 executable."""
+        return {game_check.image_sha256(game): game_check.IMAGES[game_check.SUPPORTED_IMAGE]}
 
     def test_supported_image_passes(self):
         game = self.game('CUSA03528', '01.00')
-        with mock.patch.object(game_check, 'SUPPORTED', self.supported(game)):
+        with mock.patch.object(game_check, 'IMAGES', self.supported(game)):
             self.assertIsNone(game_check.problem(game))
             profile = game_check.profile(game)
             self.assertEqual((profile['name'], profile['title'], profile['version']), ('deadpool', 'CUSA03528', '01.00'))
@@ -67,10 +67,25 @@ class GameCheckTests(unittest.TestCase):
         self.assertEqual(game_check.problem(game)[0], 'modified')
         self.assertIn('repack', game_check.explain(*game_check.problem(game)))
 
-    def test_north_american_edition_is_not_supported_yet(self):
+    def test_north_american_edition_runs_the_same_image(self):
+        # CUSA03245's executable is the European one: same image, its own title and languages.
         game = self.game('CUSA03245', '01.00')
-        self.assertEqual(game_check.problem(game), ('unsupported_edition', 'CUSA03245', '01.00'))
-        self.assertIn('North America', game_check.explain(*game_check.problem(game)))
+        with mock.patch.object(game_check, 'IMAGES', self.supported(game)):
+            self.assertIsNone(game_check.problem(game))
+            profile = game_check.profile(game)
+            self.assertEqual((profile['name'], profile['title']), ('deadpool', 'CUSA03245'))
+            self.assertEqual(profile['content_id'], 'UP0002-CUSA03245_00-DEADPOOLPS400000')
+            self.assertEqual(profile['languages'], ('English', 'French', 'Spanish'))
+        # Another executable with the North American title: a repack's patched eboot.bin.
+        self.assertEqual(game_check.problem(game), ('modified', 'CUSA03245', '01.00'))
+
+    def test_changeinfo_is_refused_even_with_the_original_executable(self):
+        # A data-only repack: untouched eboot.bin, but its list of community changes.
+        game = self.game('CUSA03245', '01.00')
+        (game / 'sce_sys/changeinfo').mkdir()
+        (game / 'sce_sys/changeinfo/changeinfo.xml').write_text('<changeinfo/>')
+        with mock.patch.object(game_check, 'IMAGES', self.supported(game)):
+            self.assertEqual(game_check.problem(game)[0], 'modified')
 
     def test_other_title(self):
         # Crash Team Racing (the game this fork comes from) is no longer a profile.
@@ -99,14 +114,16 @@ class GameCheckTests(unittest.TestCase):
         self.assertEqual(game_check.problem(game)[0], 'split_layout')
         self.assertIn('Image0', game_check.explain('split_layout', '?', '?'))
         (game / 'sce_module').mkdir()
-        with mock.patch.object(game_check, 'SUPPORTED', self.supported(game)):
+        with mock.patch.object(game_check, 'IMAGES', self.supported(game)):
             self.assertIsNone(game_check.problem(game))
 
     def test_every_problem_is_explained(self):
         for kind in ('modified', 'unsupported_edition', 'other_title', 'unreadable'):
             self.assertIn('CUSA03245', game_check.explain(kind, 'CUSA03245', '01.00'))
         for kind in ('modified', 'unsupported_edition', 'other_title'):
+            # Both supported editions are named.
             self.assertIn('CUSA03528', game_check.explain(kind, 'CUSA00000', '01.00'))
+            self.assertIn('CUSA03245', game_check.explain(kind, 'CUSA00000', '01.00'))
 
 
 if __name__ == '__main__':

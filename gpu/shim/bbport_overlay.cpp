@@ -1518,7 +1518,7 @@ bool CapturesInput() {
 }
 
 // deadpool-port: BbSettings::Effects into UE3's GSystemSettings, every present (the game may load its
-// settings again, on a level change). CUSA03528 01.00 only: the code that names the object and the
+// settings again, on a level change). 01.00 only (both editions run that executable): the code that names the object and the
 // first field is checked first. Off: 0. On again: the last value the game had there.
 static void ApplyGameEffects() {
     constexpr uint64_t Object = 0x2620638, ExecLea = 0x10c2ac, MotionBlurLea = 0x1ba41c;

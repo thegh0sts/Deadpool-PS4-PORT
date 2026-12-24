@@ -179,13 +179,15 @@ def main():
         LOG = open(data / 'last_run.log', 'a' if restarted else 'w', encoding='utf-8', errors='replace')
     say(f'--- SacredFire launch {time.strftime("%Y-%m-%d %H:%M:%S")}{" (restart)" if restarted else ""}')
 
-    # BB_GAME_DIR: the dumped game (Deadpool EU CUSA03528 01.00).
+    # BB_GAME_DIR: the dumped game (Deadpool 01.00: EU CUSA03528 or North America CUSA03245).
     # Without it: orig/CUSA03528, else the first Deadpool.PS4-* folder beside the port (how the
     # dumps are kept next to it) that has an eboot.bin.
     if 'BB_GAME_DIR' in env:
         game = Path(env['BB_GAME_DIR'])
     else:
         game = PORT / 'orig' / TITLE_ID
+        if not (game / 'eboot.bin').is_file() and (PORT / 'orig' / 'CUSA03245' / 'eboot.bin').is_file():
+            game = PORT / 'orig' / 'CUSA03245'  # the North American edition
         if not (game / 'eboot.bin').is_file():
             found = sorted(p for p in PORT.glob('Deadpool.PS4-*') if (p / 'eboot.bin').is_file())
             if found:
