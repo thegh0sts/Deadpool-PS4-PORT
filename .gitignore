@@ -56,3 +56,12 @@ boot*.bin
 /art/
 /packaging/windows/icons/*
 !/packaging/windows/icons/port.ico
+
+# The player's own files, under any name: a renamed or backed-up user folder (user1, user-old ...),
+# the new launcher's own settings and settings profiles. Never committed (2026-12-26: a renamed
+# user1\ with its shader cache, saves and trophies was pushed once and taken out of history).
+/user*/
+/profiles/
+/launcher-ui.ini
+/save-backups/
+*.spv
