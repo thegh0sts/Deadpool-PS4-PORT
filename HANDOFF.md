@@ -211,26 +211,24 @@ drawn by tools/make_xbox_prompts.py for the default keys (a key.* line in bbport
 them). BB_KEYBOARD=0/1 overrides keyboard on/off. Deadpool's own
 default keys are in src/runtime_pad.c bind_defaults and, the same, in the launcher (kKeyActions, shown on
 the Buttons tab; Controls has the on/off switch, mouse sensitivity and invert Y; no rebinding in the
-launcher, the user asked for it to go): WASD move, mouse look, Space/Return jump, Q light, F heavy,
-Left Shift/Backspace counter, Mouse Right aim, Mouse Left fire, E/R reload-interact, G gadget, C swap
+launcher, the user asked for it to go): WASD move, mouse look, Space/Return jump, Q light, E heavy,
+Left Shift/Backspace counter, Mouse Right aim, Mouse Left fire, R reload-interact, G gadget, C swap
 shoulder, T/Up look at, 1/2/3 and the arrows the d-pad (wheel: next gun / next melee), Tab weapons
 and upgrades, Escape pause. These are the port's choice: Deadpool PC's 2013 defaults were not found
 in a citable form (players called them awkward). Key names are SDL scancode names plus Mouse Left,
 Mouse Right, Mouse Middle, Mouse 4, Mouse 5, Wheel Up, Wheel Down; the launcher writes a key.<input>
 line written by hand in bbport.ini still replaces an action's keys.
 
-Mouse look (src/runtime_mouse.c, new, untested in the game): the engine's own PC mouse path. The
-PS4 build keeps UE3's MouseX/MouseY handling (UPlayerInput mouse smoothing at +0x3c5730,
-HmPlayerInput.MouseCameraSensitivityX/Y) but nothing sends mouse input (no sceMouse imports).
-UGameViewportClient::InputAxis is at image+0x114cc0 (this, FViewport*, ControllerId, FName Key in
-rcx, Delta xmm0, DeltaTime xmm1, bGamepad r8d); it drops MouseX/MouseY while an engine flag says
-"no mouse" (jne at +0x114cfd, made a jmp). Its entry is an absolute jmp to hook(): the first pad
-axis call of a frame also sends MouseX (dx) and MouseY (-dy) with the pixels moved since the last
-frame (bbgpu_mouse_take_delta), times mouse_sensitivity/100. FName globals: NAME_MouseX at
-image+0x26254c8, NAME_MouseY at +0x26254cc. Whether the cooked Coalesced.ini (encrypted) binds
-MouseX/MouseY to aMouseX/aMouseY is unknown: if the camera does not move, that is why.
-BB_MOUSE_LOOK=stick (or the hook not found) falls back to the earlier way: window.cpp's timestamped
-motion as the right stick (speed over 20 ms, 100% = 1600 px/s full push, 22% start).
+Mouse look (src/runtime_mouse.c): UGameViewportClient::InputAxis is at image+0x114cc0 (this,
+FViewport*, ControllerId, FName Key in rcx, Delta xmm0, DeltaTime xmm1, bGamepad r8d); its entry is
+an absolute jmp to hook(). First try (f7dc2dd): MouseX/MouseY sent (NAME_MouseX image+0x26254c8,
+the no-mouse jne at +0x114cfd made a jmp): the engine took them (log "sent") and nothing turned:
+the cooked Coalesced.ini (encrypted) binds no mouse axes. Now: the mouse is added to the pad's own
+XboxTypeS_RightX / RightY calls (name globals image+0x2625680 / +0x2625684) as distance:
+pixels/DeltaTime/1600 * sensitivity, not clamped to 1, so no turn cap; a frame without a right-stick
+call gets its own. Untested in the game: if the camera turns but caps at a full push, the game
+clamps the value after InputAxis. BB_MOUSE_LOOK=stick falls back to window.cpp's motion as a pushed
+right stick (speed over 20 ms, 100% = 1600 px/s full push, 22% start).
 
 ## Frame rate by level (BB_FPS=auto, default)
 Skipping UE3's FEngineLoop::Tick wait (`unlock_fps`) stretches and skews the main menu's

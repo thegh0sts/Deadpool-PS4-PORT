@@ -191,8 +191,8 @@ PROMPTS = [
     # it matches A beside it.
     ('circle_glow',  0x9cf1b547377fa198, 64, lambda s: face_button(s, 'B'), lambda s: keycap(s, 'SHIFT', True)),
     ('square',       0x4915b4b3f3b90914, 32, lambda s: face_button(s, 'X'), lambda s: keycap(s, 'Q')),
-    ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y'), lambda s: keycap(s, 'F')),
-    ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False), lambda s: keycap(s, 'E')),
+    ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y'), lambda s: keycap(s, 'E')),
+    ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False), lambda s: keycap(s, 'R')),
     ('r2',           0x675c660427e25340, 32, lambda s: shoulder(s, 'RT', True), lambda s: mouse(s, 'left')),
     ('l2',           0x683b3421d77e38fd, 32, lambda s: shoulder(s, 'LT', True), lambda s: mouse(s, 'right')),
     ('lstick',       0x7e3fa12bd7005da6, 32, lambda s: stick(s, 'LS'), lambda s: keycap(s, 'WASD')),
