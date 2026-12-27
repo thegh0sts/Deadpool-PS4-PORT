@@ -243,8 +243,10 @@ ending [X+0x2e0]). runtime_mouse.c now looks for such objects in a thread whenev
 outlives a level load, so the one in use is the one whose yaw follows the mouse sent as the stick;
 a map package opening (runtime_fps_note_open) starts over and the mouse adds to
 its yaw/pitch directly: 27 units (0.15 degree) a pixel at 100%, pitch within +-14000. While it isn't
-found, the mouse goes in as the right stick's axes as before. One run reported the frame rate under
-20 after a scan: not understood yet (the scan's 3.3 GB copy? the 64 test writes?).
+found, the mouse goes in as the right stick's axes as before. Works (user: "started out as stick like but then changed to direct mouse"): the whole heap is
+searched 1.5 s after menu <-> gameplay or a new <level>_base_m package (0.4-0.7 s), then the first
+mouse movement left/right picks the object that turns. One run reported the frame rate under 20
+after an F10 scan (its 3.3 GB copy?): F10 now needs BB_CAMSCAN=1.
 
 ## Frame rate by level (BB_FPS=auto, default)
 Skipping UE3's FEngineLoop::Tick wait (`unlock_fps`) stretches and skews the main menu's

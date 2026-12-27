@@ -156,7 +156,7 @@ void runtime_mouse_level_changed(void) {
     pthread_mutex_lock(&cand_lock);
     ++generation;
     cand_count=0;
-    last_full=now_us()-12000000; /* the whole heap again 3 s from now: the level's controller is made by then */
+    last_full=now_us()-13500000; /* the whole heap again 1.5 s from now: the level's controller is made by then */
     controller=0;
     pthread_mutex_unlock(&cand_lock);
 }

@@ -124,6 +124,12 @@ void runtime_fps_note_open(const char *guest) {
     if (!guest) return;
     char name[256];
     if (!map_name(guest,name,sizeof(name))) return;
+    /* deadpool-port: a new level (its <level>_base_m package): mouse look finds its controller. */
+    static char level[256];
+    if (strstr(name,"_base_m.") && strcmp(name,level)) {
+        if (level[0]) runtime_mouse_level_changed();
+        snprintf(level,sizeof(level),"%s",name);
+    }
     if (!init() || !site) return;
     /* The menu: UI_FrontEnd_m, UI_FrontEnd_xtra_m and its backdrops UI_Apartment_ART_m,
      * UI_Centerpiec_ART_m. Other UI_ maps (UI_Death_m, UI_Challenge*_m) are streamed in during

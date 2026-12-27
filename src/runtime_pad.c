@@ -697,7 +697,9 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
     if (k) apply_keyboard(d,k);
     if (keyboard) note_active_device(g,k);
     /* deadpool-port: F10 starts the camera scan (runtime_camscan.c), which then holds the right stick. */
-    if (k) {
+    static int camscan=-1;
+    if (camscan<0) { const char *e=getenv("BB_CAMSCAN"); camscan=e && e[0]=='1'; } /* a diagnostic: off unless asked */
+    if (k && camscan) {
         static int f10;
         if (k[SDL_SCANCODE_F10] && !f10) runtime_camscan_start();
         f10=k[SDL_SCANCODE_F10];
