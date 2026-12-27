@@ -36,6 +36,8 @@ int bbgpu_overlay_captures_input(void);
  * (up positive). Both 0 while the mouse is free. */
 void bbgpu_mouse_velocity(double window_s, float *vx, float *vy);
 int bbgpu_mouse_take_wheel(void);
+/* The mouse's movement in pixels since the last call (0 while the mouse is free). */
+void bbgpu_mouse_take_delta(float *dx, float *dy);
 /* 1 while the game window holds the mouse. */
 int bbgpu_mouse_captured(void);
 /* SacredFire: 1 once after the in-game menu's "Rescan controllers" button (runtime_pad.c restarts

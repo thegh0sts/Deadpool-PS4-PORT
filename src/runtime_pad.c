@@ -562,6 +562,7 @@ static void load_bindings(void) {
         }
     }
     fclose(f);
+    runtime_mouse_config(mouse_sensitivity,mouse_invert_y);
 }
 /* The mouse's buttons (while the game holds the mouse) and the wheel's notches as short presses. */
 static SDL_MouseButtonFlags mouse_buttons;
@@ -595,6 +596,7 @@ static int key_down(const bool *k, int input) {
 /* The mouse as the right stick: its speed over the last 20 ms, scaled by mouse_sensitivity
  * (100: 1600 px/s is a full push), with any movement starting past the game's own dead zone. */
 static void apply_mouse_look(PadData *d) {
+    if (runtime_mouse_native()) return; /* runtime_mouse.c sends the engine MouseX/MouseY */
     float vx=0, vy=0;
     bbgpu_mouse_velocity(0.020,&vx,&vy);
     if (vx==0 && vy==0) return;

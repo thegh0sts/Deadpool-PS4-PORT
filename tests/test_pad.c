@@ -10,6 +10,8 @@ static float mouse_vx, mouse_vy;
 void bbgpu_mouse_velocity(double window_s, float *vx, float *vy) { (void)window_s; *vx=mouse_vx; *vy=mouse_vy; }
 int bbgpu_mouse_take_wheel(void) { return 0; }
 int bbgpu_mouse_captured(void) { return 0; }
+int runtime_mouse_native(void) { return 0; }
+void runtime_mouse_config(int sensitivity, int invert_y) { (void)sensitivity; (void)invert_y; }
 uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *name) {
     (void)table; (void)count; (void)name;
     return 0;

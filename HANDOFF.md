@@ -219,11 +219,18 @@ in a citable form (players called them awkward). Key names are SDL scancode name
 Mouse Right, Mouse Middle, Mouse 4, Mouse 5, Wheel Up, Wheel Down; the launcher writes a key.<input>
 line written by hand in bbport.ini still replaces an action's keys.
 
-Mouse look: gpu/shim/window.cpp holds the mouse (relative mode) while the window has focus and the
-port menu is closed, and keeps the timestamped motion; runtime_pad.c turns its speed over the last
-20 ms into the right stick (100%: 1600 px/s is a full push; any movement starts at 22%, past the
-game's own dead zone; mouse_sensitivity=<percent>, mouse_invert_y=1). The turn speed is capped by
-the game's stick speed. Untested on the real game: the dead-zone start and the scale may need tuning.
+Mouse look (src/runtime_mouse.c, new, untested in the game): the engine's own PC mouse path. The
+PS4 build keeps UE3's MouseX/MouseY handling (UPlayerInput mouse smoothing at +0x3c5730,
+HmPlayerInput.MouseCameraSensitivityX/Y) but nothing sends mouse input (no sceMouse imports).
+UGameViewportClient::InputAxis is at image+0x114cc0 (this, FViewport*, ControllerId, FName Key in
+rcx, Delta xmm0, DeltaTime xmm1, bGamepad r8d); it drops MouseX/MouseY while an engine flag says
+"no mouse" (jne at +0x114cfd, made a jmp). Its entry is an absolute jmp to hook(): the first pad
+axis call of a frame also sends MouseX (dx) and MouseY (-dy) with the pixels moved since the last
+frame (bbgpu_mouse_take_delta), times mouse_sensitivity/100. FName globals: NAME_MouseX at
+image+0x26254c8, NAME_MouseY at +0x26254cc. Whether the cooked Coalesced.ini (encrypted) binds
+MouseX/MouseY to aMouseX/aMouseY is unknown: if the camera does not move, that is why.
+BB_MOUSE_LOOK=stick (or the hook not found) falls back to the earlier way: window.cpp's timestamped
+motion as the right stick (speed over 20 ms, 100% = 1600 px/s full push, 22% start).
 
 ## Frame rate by level (BB_FPS=auto, default)
 Skipping UE3's FEngineLoop::Tick wait (`unlock_fps`) stretches and skews the main menu's

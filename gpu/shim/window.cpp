@@ -26,6 +26,7 @@ std::mutex mouse_mutex;
 MouseMove mouse_moves[512];
 size_t mouse_next = 0;
 std::atomic<int> mouse_wheel{0};
+float mouse_dx = 0, mouse_dy = 0; // under mouse_mutex, since the last take
 std::atomic<bool> mouse_held{false};
 } // namespace
 
@@ -42,6 +43,12 @@ extern "C" void bbgpu_mouse_velocity(double window_s, float* vx, float* vy) {
     *vy = float(y / window_s);
 }
 extern "C" int bbgpu_mouse_take_wheel(void) { return mouse_wheel.exchange(0); }
+extern "C" void bbgpu_mouse_take_delta(float* dx, float* dy) {
+    std::scoped_lock lock{mouse_mutex};
+    *dx = mouse_held ? mouse_dx : 0;
+    *dy = mouse_held ? mouse_dy : 0;
+    mouse_dx = mouse_dy = 0;
+}
 extern "C" int bbgpu_mouse_captured(void) { return mouse_held ? 1 : 0; }
 
 namespace Frontend {
@@ -343,6 +350,8 @@ bool WindowSDL::PollEvents() {
             if (mouse_held) {
                 std::scoped_lock lock{mouse_mutex};
                 mouse_moves[mouse_next++ % std::size(mouse_moves)] = {event.motion.timestamp, event.motion.xrel, event.motion.yrel};
+                mouse_dx += event.motion.xrel;
+                mouse_dy += event.motion.yrel;
             }
             break;
         case SDL_EVENT_MOUSE_WHEEL:
@@ -385,6 +394,7 @@ void WindowSDL::UpdateCursor() {
             if (!hold) {
                 std::scoped_lock lock{mouse_mutex};
                 for (MouseMove& m : mouse_moves) m = {};
+                mouse_dx = mouse_dy = 0;
                 mouse_wheel = 0;
             }
             LOG_INFO(Frontend, "Mouse {}", hold ? "held by the game (Insert or Alt+Tab lets it go)" : "free");
