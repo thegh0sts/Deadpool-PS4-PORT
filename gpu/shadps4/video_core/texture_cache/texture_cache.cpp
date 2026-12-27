@@ -1132,7 +1132,7 @@ void TextureCache::RefreshImage(Image& image) {
         if (logged.fetch_add(1) < 32) {
             std::printf("Button prompts: %s -> Xbox\n", prompt->name);
         }
-        runtime.UploadImage(&image, staging.Handle(), image_copies);
+        runtime.UploadImage(&image, &staging, image_copies);
         return;
     }
 
