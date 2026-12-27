@@ -488,7 +488,8 @@ BB_CAPTURE_DIR=out/capture, touch the trigger) to see which pass stops producing
 ## Cheats (2026-12-28, started)
 
 First step: the cheat finder (src/runtime_cheatscan.c; in-game menu General > Cheat finder (test)):
-search every int in the heap (CPU-only and GPU-visible ranges) for a value, narrow with the next
+search the heap (CPU-only and GPU-visible ranges) and the image's data for a value as int, float, int64
+or double (the first try, ints only, found DP points 5 times but Set changed nothing in the game), narrow with the next
 value, set them (64 or fewer). With 16 or fewer left the log gives each address, the image pointers
 before it (vtable) and pointer paths from the player's controller (runtime_mouse_controller). Plan:
 DP points and ammo found this way, then cheats that find them again each level (in-game Cheats

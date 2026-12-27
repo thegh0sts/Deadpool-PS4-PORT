@@ -19,10 +19,25 @@ size_t runtime_memory_cpu_ranges(uintptr_t *starts, uintptr_t *ends, size_t max,
 uintptr_t runtime_mouse_controller(void);
 
 enum { MAX_RANGES=4096, CHUNK=1<<16, MAX_FOUND=1<<23 };
+static int safe_read(void *to, uintptr_t from, size_t n);
+/* Each address keeps its kind in the low bits it never needs (all are 4-aligned): 0 int32, 1 float,
+ * 2 int64, 3 double (8-aligned ones). The last set didn't stick for DP points as an int32, so every
+ * kind is searched. */
+enum { K_INT, K_FLOAT, K_INT64, K_DOUBLE };
 static uintptr_t *found;
 static size_t found_count;
 static volatile int busy, searched;
 static int32_t want;
+static int matches(uintptr_t at, int kind) {
+    unsigned char b[8];
+    const size_t n=kind>=K_INT64 ? 8 : 4;
+    if (!safe_read(b,at,n)) return 0;
+    if (kind==K_INT) { int32_t v; memcpy(&v,b,4); return v==want; }
+    if (kind==K_FLOAT) { float v; memcpy(&v,b,4); return v==(float)want; }
+    if (kind==K_INT64) { int64_t v; memcpy(&v,b,8); return v==(int64_t)want; }
+    double v; memcpy(&v,b,8); return v==(double)want;
+}
+static const char *const kind_names[]={"int","float","int64","double"};
 static int next_step;
 
 static int safe_read(void *to, uintptr_t from, size_t n) {
@@ -46,10 +61,11 @@ static int safe_write(uintptr_t at, int32_t v) {
 #endif
 }
 
-static void describe(uintptr_t at) {
+static void describe(uintptr_t tagged) {
+    const uintptr_t at=tagged&~(uintptr_t)3;
     uint64_t image_size=0;
     const uintptr_t image=runtime_probe_image(&image_size);
-    printf("Cheat finder:   %#llx",(unsigned long long)at);
+    printf("Cheat finder:   %#llx (%s)",(unsigned long long)at,kind_names[tagged&3]);
     const uintptr_t controller=runtime_mouse_controller();
     if (controller && at>=controller && at-controller<0x4000) printf("  = controller+0x%llx",(unsigned long long)(at-controller));
     printf("\n");
@@ -82,28 +98,43 @@ static void describe(uintptr_t at) {
 static void *first_search(void *arg) {
     (void)arg;
     static uintptr_t starts[MAX_RANGES], ends[MAX_RANGES];
-    static int32_t chunk[CHUNK/4];
+    static unsigned char chunk[CHUNK];
     size_t n=runtime_memory_cpu_ranges(starts,ends,MAX_RANGES,0);
     if (n>MAX_RANGES) n=MAX_RANGES;
     size_t more=runtime_memory_cpu_ranges(starts+n,ends+n,MAX_RANGES-n,1);
     n+=more<MAX_RANGES-n ? more : MAX_RANGES-n;
+    /* The image's data too: globals (a profile or save object can be one). */
+    uint64_t image_size=0;
+    const uintptr_t image=runtime_probe_image(&image_size);
+    if (image && n<MAX_RANGES) { starts[n]=image; ends[n]=image+image_size; ++n; }
+    const float wf=(float)want; const int64_t wl=want; const double wd=want;
     found_count=0;
+    size_t kinds[4]={0};
     for (size_t r=0;r<n && found_count<MAX_FOUND;++r)
         for (uintptr_t at=starts[r];at<ends[r] && found_count<MAX_FOUND;at+=CHUNK) {
             const size_t m=ends[r]-at<CHUNK ? ends[r]-at : CHUNK;
             if (!safe_read(chunk,at,m)) continue;
-            for (size_t q=0;q<m/4 && found_count<MAX_FOUND;++q)
-                if (chunk[q]==want) found[found_count++]=at+q*4;
+            for (size_t q=0;q+4<=m && found_count<MAX_FOUND;q+=4) {
+                int32_t i; float f; memcpy(&i,chunk+q,4); memcpy(&f,chunk+q,4);
+                int kind=-1;
+                if (i==want) kind=K_INT;
+                else if (f==wf) kind=K_FLOAT;
+                else if (!(q&7) && q+8<=m) {
+                    int64_t l; double d; memcpy(&l,chunk+q,8); memcpy(&d,chunk+q,8);
+                    if (l==wl && want!=0) kind=K_INT64; else if (d==wd) kind=K_DOUBLE;
+                }
+                if (kind>=0) { found[found_count++]=(at+q)|(uintptr_t)kind; ++kinds[kind]; }
+            }
         }
-    printf("Cheat finder: new search for %d: %zu found%s\n",want,found_count,found_count==MAX_FOUND ? " (the list is full)" : "");
+    printf("Cheat finder: new search for %d: %zu found (%zu int, %zu float, %zu int64, %zu double)%s\n",want,found_count,
+           kinds[0],kinds[1],kinds[2],kinds[3],found_count==MAX_FOUND ? " (the list is full)" : "");
     return NULL;
 }
 static void *next_search(void *arg) {
     (void)arg;
     size_t kept=0;
     for (size_t i=0;i<found_count;++i) {
-        int32_t v;
-        if (safe_read(&v,found[i],4) && v==want) found[kept++]=found[i];
+        if (matches(found[i]&~(uintptr_t)3,(int)(found[i]&3))) found[kept++]=found[i];
     }
     found_count=kept;
     printf("Cheat finder: next search for %d: %zu left\n",want,found_count);
@@ -137,7 +168,15 @@ long runtime_cheat_count(void) { return searched ? (long)found_count : -1; }
 int runtime_cheat_set(int32_t value) {
     if (busy || !searched || !found_count || found_count>64) return 0;
     int done=0;
-    for (size_t i=0;i<found_count;++i) done+=safe_write(found[i],value);
+    for (size_t i=0;i<found_count;++i) {
+        const uintptr_t at=found[i]&~(uintptr_t)3;
+        switch (found[i]&3) {
+        case K_INT: done+=safe_write(at,value); break;
+        case K_FLOAT: { float f=(float)value; int32_t w; memcpy(&w,&f,4); done+=safe_write(at,w); break; }
+        case K_INT64: { int64_t l=value; int32_t w[2]; memcpy(w,&l,8); done+=safe_write(at,w[0]) && safe_write(at+4,w[1]); break; }
+        default: { double d=value; int32_t w[2]; memcpy(w,&d,8); done+=safe_write(at,w[0]) && safe_write(at+4,w[1]); break; }
+        }
+    }
     printf("Cheat finder: %d set to %d\n",done,value);
     fflush(stdout);
     return done;
