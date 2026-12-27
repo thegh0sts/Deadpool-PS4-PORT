@@ -424,7 +424,8 @@ static SDL_Gamepad *current_gamepad(void) {
  * add to the gamepad's, a held move/look key moves the stick all the way.
  * deadpool-port: key names also take the mouse: Mouse Left, Mouse Right, Mouse Middle, Mouse 4,
  * Mouse 5, Wheel Up, Wheel Down (a wheel notch is a short press). The mouse's movement is the right
- * stick while the game window holds it. keyboard_mouse=0 turns keyboard and mouse off,
+ * stick while the game window holds it. input_device=auto (both), controller (no keyboard and
+ * mouse) or keyboard (player 1 ignores controllers); vibration=0 turns rumble off;
  * mouse_sensitivity=<percent> (100) and mouse_invert_y=1 shape the look. */
 enum {
     IN_CROSS, IN_CIRCLE, IN_SQUARE, IN_TRIANGLE, IN_L1, IN_R1, IN_L2, IN_R2, IN_L3, IN_R3,
@@ -452,7 +453,7 @@ static const char *const mouse_names[KEY_END-KEY_MOUSE_LEFT]={
 typedef struct { int key_count, pad_count; int keys[MAX_BIND]; int pad[MAX_BIND]; } Binding;
 static Binding bindings[IN_COUNT];
 static int bindings_ready;
-static int keyboard_mouse_setting=1, mouse_sensitivity=100, mouse_invert_y;
+static int keyboard_mouse_setting=1, controller_setting=1, vibration_setting=1, mouse_sensitivity=100, mouse_invert_y;
 
 static void bind_defaults(void) {
     /* deadpool-port: Deadpool's actions (the launcher's Keyboard tab shows the same defaults). The
@@ -506,7 +507,14 @@ static void load_bindings(void) {
     if (!f) return;
     char line[512];
     while (fgets(line,sizeof line,f)) {
-        if (!strncmp(line,"keyboard_mouse=",15)) { keyboard_mouse_setting=atoi(line+15)!=0; continue; }
+        if (!strncmp(line,"keyboard_mouse=",15)) { keyboard_mouse_setting=atoi(line+15)!=0; continue; } /* before input_device */
+        if (!strncmp(line,"input_device=",13)) {
+            const char *v=line+13;
+            keyboard_mouse_setting=strncmp(v,"controller",10)!=0;
+            controller_setting=strncmp(v,"keyboard",8)!=0;
+            continue;
+        }
+        if (!strncmp(line,"vibration=",10)) { vibration_setting=atoi(line+10)!=0; continue; }
         if (!strncmp(line,"mouse_sensitivity=",18)) {
             const int v=atoi(line+18); if (v>=5 && v<=1000) mouse_sensitivity=v; continue;
         }
@@ -657,7 +665,7 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
     }
     if (k) apply_keyboard(d,k);
 }
-/* deadpool-port: keyboard and mouse are on unless keyboard_mouse=0 (bbport.ini); BB_KEYBOARD=0/1
+/* deadpool-port: keyboard and mouse are on unless input_device=controller (bbport.ini); BB_KEYBOARD=0/1
  * overrides it. */
 static int keyboard_enabled(void) {
     static int on=-1;
@@ -674,6 +682,7 @@ static int keyboard_enabled(void) {
 int runtime_mouse_wanted(void) { return keyboard_enabled(); }
 static void sample_host(PadData *d) {
     SDL_Gamepad *g=current_gamepad();
+    if (keyboard_enabled() && !controller_setting) g=NULL; /* input_device=keyboard */
     sample_host_from(d,g,keyboard_enabled(),&cals[0]);
 }
 /* Ports 2..4: their own gamepad only, no keyboard, no scripted input. */
@@ -905,7 +914,7 @@ static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
     if (!param) return ERR_INVALID_ARG;
     pthread_mutex_lock(&lock);
     SDL_Gamepad *g=handle==PAD_HANDLE ? current_gamepad() : port_gamepad(handle-1);
-    if (g) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
+    if (g && vibration_setting && (handle!=PAD_HANDLE || controller_setting)) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
     pthread_mutex_unlock(&lock);
     return 0;
 }

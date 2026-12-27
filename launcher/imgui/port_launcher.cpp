@@ -2211,13 +2211,29 @@ private:
             Head("Camera");
             SliderRow("Field of view", "How much of the world the camera shows.", &settings_.fov, kFovNames, Count(kFovNames), normal.fov);
         } else if (tab == 2) {
-            ControllerRow();
-            SliderRow("Stick dead zone", "How far a stick moves before the game notices.", &settings_.dead_inner, kDeadNames, Count(kDeadNames), normal.dead_inner);
-            SliderRow("Full turn at", "How far out a stick counts as pushed all the way.", &settings_.dead_outer, kOuterNames, Count(kOuterNames), normal.dead_outer);
-            SwitchRow("Stick centre calibration", "Takes each stick's resting point as its centre.", &settings_.center_cal, true);
-            SliderRow("Game language", "The game's text and voices.", &settings_.language, kLanguageNames, Count(kLanguageNames), normal.language);
+            // Laid out as the Xbox 360 ports' Controls: the input first, then each device's own settings.
+            Head("Input");
+            if (SliderRow("Input device", "Auto: a controller and the keyboard and mouse at once.", &device_, kDeviceNames, Count(kDeviceNames), 0)) {
+                RemovePortLine("keyboard_mouse");  // the earlier switch
+                if (device_ == 0) RemovePortLine("input_device"); else SetPortValue(places_.data, "input_device", kDeviceIds[device_]);
+            }
             SliderRow("Button prompts", "The buttons the game shows.", &settings_.prompts, kPromptNames, Count(kPromptNames), normal.prompts);
-            MouseRows();
+            if (device_ != 2) {
+                Head("Controller");
+                ControllerRow();
+                SliderRow("Stick dead zone", "How far a stick moves before the game notices.", &settings_.dead_inner, kDeadNames, Count(kDeadNames), normal.dead_inner);
+                SliderRow("Full turn at", "How far out a stick counts as pushed all the way.", &settings_.dead_outer, kOuterNames, Count(kOuterNames), normal.dead_outer);
+                SwitchRow("Stick centre calibration", "Takes each stick's resting point as its centre.", &settings_.center_cal, true);
+                if (SwitchRow("Controller vibration", "", &vibration_, true)) {
+                    if (vibration_) RemovePortLine("vibration"); else SetPortValue(places_.data, "vibration", "0");
+                }
+            }
+            if (device_ != 1) {
+                Head("Keyboard and mouse");
+                MouseRows();
+            }
+            Head("Game");
+            SliderRow("Game language", "The game's text and voices.", &settings_.language, kLanguageNames, Count(kLanguageNames), normal.language);
         } else if (tab == 3) {
             PathsTab();
         } else {
@@ -2297,8 +2313,8 @@ private:
         } else if (tab == 2) {
             settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language; settings_.prompts = normal.prompts;
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
-            keyboard_mouse_ = true; invert_y_ = false; sens_ = kSensNormal;
-            for (const char* k : {"keyboard_mouse", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
+            device_ = 0; vibration_ = true; invert_y_ = false; sens_ = kSensNormal;
+            for (const char* k : {"keyboard_mouse", "input_device", "vibration", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
         } else if (tab == 3) {
             // the game folder stays
         } else {
@@ -2774,7 +2790,10 @@ private:
     static constexpr const char* kSensNames[] = {"25%", "50%", "75%", "100%", "125%", "150%", "200%", "250%", "300%"};
     static constexpr int kSensValues[] = {25, 50, 75, 100, 125, 150, 200, 250, 300}, kSensNormal = 3;
     std::vector<std::string> keys_[std::size(kKeyActions)];
-    bool keyboard_mouse_ = true, invert_y_ = false;
+    static constexpr const char* kDeviceNames[] = {"Auto", "Controller", "Keyboard and mouse"};
+    static constexpr const char* kDeviceIds[] = {"auto", "controller", "keyboard"};
+    bool vibration_ = true, invert_y_ = false;
+    int device_ = 0;
     int sens_ = kSensNormal;
     static std::vector<std::string> SplitKeys(const std::string& text) {
         std::vector<std::string> out;
@@ -2809,7 +2828,8 @@ private:
             const std::string key = std::string("key.") + kKeyActions[i].input;
             keys_[i] = SplitKeys(HasPortLine(key) ? PortValue(places_.data, key) : kKeyActions[i].normal);
         }
-        keyboard_mouse_ = PortValue(places_.data, "keyboard_mouse") != "0";
+        device_ = IndexOf(kDeviceIds, Count(kDeviceIds), PortValue(places_.data, "input_device"), PortValue(places_.data, "keyboard_mouse") == "0" ? 1 : 0);
+        vibration_ = PortValue(places_.data, "vibration") != "0";
         invert_y_ = PortValue(places_.data, "mouse_invert_y") == "1";
         const std::string sens = PortValue(places_.data, "mouse_sensitivity");
         sens_ = kSensNormal;
@@ -2819,10 +2839,6 @@ private:
         }
     }
     void MouseRows() {
-        if (SwitchRow("Keyboard and mouse", "Off: controller only. The keys are on the Buttons tab.", &keyboard_mouse_, true)) {
-            if (keyboard_mouse_) RemovePortLine("keyboard_mouse"); else SetPortValue(places_.data, "keyboard_mouse", "0");
-        }
-        if (!keyboard_mouse_) return;
         if (SliderRow("Mouse sensitivity", "How fast the mouse turns the camera.", &sens_, kSensNames, Count(kSensNames), kSensNormal)) {
             if (sens_ == kSensNormal) RemovePortLine("mouse_sensitivity"); else SetPortValue(places_.data, "mouse_sensitivity", std::to_string(kSensValues[sens_]));
         }
