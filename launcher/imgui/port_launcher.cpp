@@ -1489,6 +1489,7 @@ public:
         for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
         trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
         hide_hud_ = PortValue(places_.data, "hide_hud") == "1";
+        cheat_dp_ = PortValue(places_.data, "cheat_infinite_dp") == "1";
         trophy_place_ = IndexOf(kTrophyPlaceIds, Count(kTrophyPlaceIds), PortValue(places_.data, "trophy_position"), 0);
         LoadKeys();
         LoadPageArt();
@@ -1576,16 +1577,16 @@ public:
     }
 
 private:
-    static constexpr int kTabs = 7;
+    static constexpr int kTabs = 8;
     // The tabs shown, in order (their numbers are Tab()'s): a game without online play has no Online.
 #if defined(GAME_DEADPOOL)  // no Online, and one theme: no Appearance
-    static constexpr int kTabOrder[] = {0, 2, 6, 3, 5};  // 6: Buttons, what each one does
+    static constexpr int kTabOrder[] = {0, 2, 6, 3, 5, 7};  // 6: Buttons, what each one does; 7: Cheats
 #elif GAME_HAS_ONLINE
     static constexpr int kTabOrder[] = {0, 1, 2, 3, 4, 5};
 #else
     static constexpr int kTabOrder[] = {0, 2, 3, 4, 5};
 #endif
-    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons"};
+    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons", "Cheats"};
 #ifdef _WIN32
     static constexpr int kMoreItems = 2;  // the old launcher, the logs
 #else
@@ -2186,6 +2187,12 @@ private:
     void Tab(int tab) {
         const Settings normal;
         if (tab == 6) { ButtonsTab(); return; }
+        if (tab == 7) {  // deadpool-port: cheats on from the start (bbport.ini cheat_*; runtime_cheats.c)
+            Head("DP points");
+            if (SwitchRow("Infinite DP points", "DP points stay at 999,999.", &cheat_dp_))
+                SetPortValue(places_.data, "cheat_infinite_dp", cheat_dp_ ? "1" : "0");
+            return;
+        }
         if (tab == 0) {
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
@@ -2299,6 +2306,7 @@ private:
     // A tab's choices back to the defaults; names, addresses, the account and the game folder stay.
     void Reset(int tab) {
         if (tab == 6) return;  // Buttons: nothing to reset
+        if (tab == 7) { cheat_dp_ = false; SetPortValue(places_.data, "cheat_infinite_dp", "0"); return; }
         const Settings normal;
         if (tab == 0) {
             settings_.render = normal.render; settings_.size = normal.size; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
@@ -2501,6 +2509,9 @@ private:
             Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts, with the ") +
                     (ShowXbox() ? "Xbox button first, then the PlayStation one" : "PlayStation button first, then the Xbox one") +
                     " (Controls > Input device), then the keyboard and mouse.", {});
+        } else if (tab_ == 7) {
+            Explain("Cheats", "Cheats turned on here are on from the start of the game; the in-game menu's Cheats tab turns them on "
+                    "and off while you play. While a cheat is on, trophies don't unlock until the game is started without cheats.", {});
         } else if (tab_ == 3) {
             pc();
             Explain("About these folders", "Point at a setting to see what it does. The launcher remembers the game folder for every profile.", {});
@@ -3359,6 +3370,7 @@ private:
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
     bool effects_[std::size(kEffects)] = {};  // bbport.ini effect_*, written as they change
+    bool cheat_dp_ = false;      // bbport.ini cheat_infinite_dp
     bool hide_hud_ = false;      // bbport.ini hide_hud (also the in-game menu)
     bool trophy_popups_ = true;  // bbport.ini trophy_popups / trophy_position, written as they change
     int trophy_place_ = 0;

@@ -500,7 +500,9 @@ Deadpool's pawn): "changed by" +500 then -5000 left it and one other float (vtab
 image+0x20d5a80, not tied to the controller); Set stuck. The ints equal to the DP shown were copies.
 src/runtime_cheats.c: Infinite DP points (kept at 999999) and Add 100,000 DP in the in-game menu's
 the Cheats tab, applied in the pad's sampling (runtime_cheats_tick) through the controller mouse look
-finds (runtime_player_controller: also for controller players, by the level's new object). Not saved.
+finds (runtime_player_controller: also for controller players, by the level's new object). The
+in-game toggle isn't saved; the launcher's Cheats tab (tab 7) turns it on from the start
+(bbport.ini cheat_infinite_dp=1, read by runtime_pad.c load_bindings).
 While cheats were used in a session, trophy unlocks aren't saved (the game is told they worked).
 Next: ammo (the finder's equal search on a gun's ammo), health, game speed.
 

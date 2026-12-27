@@ -525,6 +525,7 @@ static void load_bindings(void) {
     char line[512];
     while (fgets(line,sizeof line,f)) {
         if (!strncmp(line,"keyboard_mouse=",15)) { keyboard_mouse_setting=atoi(line+15)!=0; continue; } /* before input_device */
+        if (!strncmp(line,"cheat_infinite_dp=",18)) { if (atoi(line+18)) runtime_cheat_infinite_dp(1); continue; } /* the launcher's Cheats tab */
         if (!strncmp(line,"input_device=",13)) {
             const char *v=line+13;
             device_setting=!strncmp(v,"keyboard",8) ? DEVICE_KEYBOARD : !strncmp(v,"playstation",11) ? DEVICE_PLAYSTATION :

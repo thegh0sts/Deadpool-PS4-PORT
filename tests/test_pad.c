@@ -15,6 +15,7 @@ void runtime_camscan_start(void) {}
 int runtime_in_gameplay(void) { return 1; }
 int bbgpu_menu_open(void) { return 0; }
 void runtime_cheats_tick(void) {}
+void runtime_cheat_infinite_dp(int on) { (void)on; }
 int runtime_camscan_stick(int *x, int *y) { (void)x; (void)y; return 0; }
 void runtime_mouse_config(int sensitivity, int invert_y) { (void)sensitivity; (void)invert_y; }
 uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *name) {

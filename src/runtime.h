@@ -49,6 +49,7 @@ void runtime_camscan_forget(void);
 int runtime_in_gameplay(void);                                  /* runtime_fps.c: 0 in the main menu */
 void runtime_mouse_level_changed(void);
 void runtime_cheats_tick(void);                                 /* runtime_cheats.c: each pad sample */
+void runtime_cheat_infinite_dp(int on);                         /* runtime_cheats.c */
 int runtime_cheats_used(void);                                  /* a cheat was used this session: trophies not saved */                         /* runtime_mouse.c: a map package opened */
 uintptr_t runtime_camscan_steer(void);                          /* the camera's yaw, once the scan found it */
 void runtime_fov_set(int percent);
