@@ -48,6 +48,18 @@ static Candidate *cands;
 static size_t cand_count;
 
 static int readable(uintptr_t at, size_t n) { return runtime_memory_writable((const void *)at,n); }
+/* A read that fails instead of faulting: the game and the GPU side change protections all the time
+ * (the last run died reading a page that went away between the check and the read). */
+static int safe_read(void *to, uintptr_t from, size_t n) {
+#ifdef _WIN32
+    SIZE_T got=0;
+    return ReadProcessMemory(GetCurrentProcess(),(LPCVOID)from,to,n,&got) && got==n;
+#else
+    if (!readable(from,n)) return 0;
+    memcpy(to,(const void *)from,n);
+    return 1;
+#endif
+}
 
 /* The stick held for ms, then let go and left to settle. */
 static void hold(int x, int y, int ms) {
@@ -86,7 +98,7 @@ static void first_pass(int sign) {
         if (n>total-at) n=total-at;
         for (size_t o=0;o<n;o+=CHUNK) { /* by chunks: a range can be partly protected (the image's code) */
             const size_t m=n-o<CHUNK ? n-o : CHUNK;
-            if (readable(starts[r]+o,m)) memcpy(copy+at+o,(const void *)(starts[r]+o),m); else memset(copy+at+o,0,m);
+            if (!safe_read(copy+at+o,starts[r]+o,m)) memset(copy+at+o,0,m);
         }
         at+=n;
     }
@@ -97,15 +109,15 @@ static void first_pass(int sign) {
     for (size_t r=0;r<ranges && at<total;++r) {
         size_t n=ends[r]-starts[r];
         if (n>total-at) n=total-at;
-        const unsigned char *now=(const unsigned char *)starts[r];
+        static unsigned char chunk[CHUNK];
         int ok=0;
         for (size_t o=0;o+4<=n && cand_count<MAX_CANDIDATES;o+=4) {
             if (!(o%CHUNK)) {
                 const size_t m=n-o<CHUNK ? n-o : CHUNK;
-                ok=readable(starts[r]+o,m) && memcmp(copy+at+o,now+o,m)!=0; /* most of it never changed */
+                ok=safe_read(chunk,starts[r]+o,m) && memcmp(copy+at+o,chunk,m)!=0; /* most of it never changed */
             }
             if (!ok) { o+=CHUNK-4; continue; }
-            int32_t a, b; memcpy(&a,copy+at+o,4); memcpy(&b,now+o,4);
+            int32_t a, b; memcpy(&a,copy+at+o,4); memcpy(&b,chunk+o%CHUNK,4);
             if (a==b) continue;
             float fa, fb; memcpy(&fa,&a,4); memcpy(&fb,&b,4);
             uint8_t kind=int_moved(a,b,sign) ? 1 : float_moved(fa,fb,sign) ? 2 : 0;
@@ -123,8 +135,8 @@ static void narrow(int sign, const char *what) {
     size_t kept=0;
     for (size_t c=0;c<cand_count;++c) {
         Candidate v=cands[c];
-        if (!readable(v.at,4)) continue;
-        int32_t now; memcpy(&now,(const void *)v.at,4);
+        int32_t now;
+        if (!safe_read(&now,v.at,4)) continue;
         float fnow; memcpy(&fnow,&now,4);
         int ok=sign==0 ? now==v.i : v.kind==1 ? int_moved(v.i,now,sign) : float_moved(v.f,fnow,sign);
         if (ok) { v.i=now; v.f=fnow; cands[kept++]=v; }
@@ -140,15 +152,16 @@ static void pointer_paths(uintptr_t target) {
     int found=0;
     enum { SPAN=0x800 };
     for (unsigned o1=0;o1<SPAN && found<6;o1+=8) {
-        uintptr_t p1; if (!readable(root+o1,8)) break; memcpy(&p1,(const void *)(root+o1),8);
+        uintptr_t p1; if (!safe_read(&p1,root+o1,8)) break;
         if (target>=p1 && target-p1<0x2000) { printf("Camera scan:   path [vc+0x%x] + 0x%llx\n",o1,(unsigned long long)(target-p1)); ++found; }
-        if (!p1 || (p1&7) || !readable(p1,SPAN)) continue;
+        static uintptr_t l1[SPAN/8], l2[SPAN/8];
+        if (!p1 || (p1&7) || !safe_read(l1,p1,SPAN)) continue;
         for (unsigned o2=0;o2<SPAN && found<6;o2+=8) {
-            uintptr_t p2; memcpy(&p2,(const void *)(p1+o2),8);
+            uintptr_t p2=l1[o2/8];
             if (target>=p2 && target-p2<0x2000) { printf("Camera scan:   path [[vc+0x%x]+0x%x] + 0x%llx\n",o1,o2,(unsigned long long)(target-p2)); ++found; }
-            if (!p2 || (p2&7) || p2==p1 || !readable(p2,SPAN)) continue;
+            if (!p2 || (p2&7) || p2==p1 || !safe_read(l2,p2,SPAN)) continue;
             for (unsigned o3=0;o3<SPAN && found<6;o3+=8) {
-                uintptr_t p3; memcpy(&p3,(const void *)(p2+o3),8);
+                uintptr_t p3=l2[o3/8];
                 if (target>=p3 && target-p3<0x2000) {
                     printf("Camera scan:   path [[[vc+0x%x]+0x%x]+0x%x] + 0x%llx\n",o1,o2,o3,(unsigned long long)(target-p3)); ++found;
                 }
@@ -193,7 +206,7 @@ static void *scan(void *arg) {
     for (size_t c=0;c<show;++c) {
         const Candidate v=cands[c];
         int32_t around[6]={0};
-        if (readable(v.at-8,24)) memcpy(around,(const void *)(v.at-8),24);
+        safe_read(around,v.at-8,24);
         float faround[6]; memcpy(faround,around,sizeof(around));
         printf("Camera scan: #%zu at %#llx (%s) = %d / %g; around it: %d %d [%d] %d %d | %g %g [%g] %g %g\n",c,(unsigned long long)v.at,
                v.kind==1 ? "int" : "float",v.i,(double)v.f,around[0],around[1],around[2],around[3],around[4],
@@ -203,13 +216,12 @@ static void *scan(void *arg) {
     int32_t before[24][32]; uintptr_t base[24];
     for (size_t c=0;c<show;++c) {
         base[c]=cands[c].at-64;
-        if (readable(base[c],128)) memcpy(before[c],(const void *)base[c],128); else memset(before[c],0,128);
+        if (!safe_read(before[c],base[c],128)) memset(before[c],0,128);
     }
     hold(0,1,500);
     for (size_t c=0;c<show;++c) {
         int32_t after[32];
-        if (!readable(base[c],128)) continue;
-        memcpy(after,(const void *)base[c],128);
+        if (!safe_read(after,base[c],128)) continue;
         for (int w=0;w<32;++w) if (after[w]!=before[c][w]) {
             float fb, fa; memcpy(&fb,&before[c][w],4); memcpy(&fa,&after[w],4);
             printf("Camera scan: #%zu stick down: word %+d changed %d -> %d (%g -> %g)\n",c,(w-16)*4,before[c][w],after[w],(double)fb,(double)fa);
