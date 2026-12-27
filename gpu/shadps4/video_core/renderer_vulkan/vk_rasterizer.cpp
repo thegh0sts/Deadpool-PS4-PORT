@@ -1757,13 +1757,13 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         }
     }
     // deadpool-port: Hide HUD (F1): the display buffer's draws after the 3D picture's copy (ps 2be2e1c1)
-    // in the same pass, the HUD, prompts and menus, are skipped.
+    // in the same pass, the HUD, prompts and menus, are recorded with no instances (returning here
+    // left the draw half done: the first try threw on the recording thread).
+    bool hud_skip = false;
     if (bbgpu_hud_hidden() && ui_pass.scene && regs.color_buffers[0] &&
         FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())) {
         const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
-        if (!ps || u32(ps->pgm_hash) != 0x2be2e1c1u) {
-            return;
-        }
+        hud_skip = !ps || u32(ps->pgm_hash) != 0x2be2e1c1u;
     }
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
@@ -1788,7 +1788,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
 
     const vk::Pipeline handle = pipeline->Handle();
     const u32 num_indices = regs.num_indices;
-    const u32 num_instances = regs.num_instances.NumInstances();
+    const u32 num_instances = hud_skip ? 0u : regs.num_instances.NumInstances();
     const u32 first_vertex = vertex_offset;
     const u32 first_instance = instance_offset;
     const auto* ps_info = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
