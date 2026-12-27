@@ -4,6 +4,9 @@
 #include <filesystem>
 #include <unordered_set>
 #include <xxhash.h>
+#include "bbport_button_art.h"
+#include "bbport_settings.h"
+extern "C" int runtime_pad_is_xbox(void); // src/runtime_pad.c
 
 #include "bbport_toggles.h"
 #include "bbport_free_check.h"
@@ -970,6 +973,31 @@ static void DumpSmallTexture(const ImageInfo& info) {
     }
 }
 
+// deadpool-port: Xbox button prompts. The game's PlayStation button pictures (BC3, one mip, 32 or
+// 64 px) are known by the XXH3 of their guest bytes; with Xbox prompts on (bbport.ini
+// button_prompts=xbox, or auto with an Xbox controller as player 1) the port's own picture of the
+// same size and format (gpu/shim/bbport_button_art.h, tools/make_xbox_prompts.py) is uploaded in its
+// place. The setting is read when the game uploads the picture (a new menu or level).
+static const BbButtonArt::Prompt* XboxPrompt(const ImageInfo& info) {
+    if (info.pixel_format != vk::Format::eBc3UnormBlock || info.resources.levels != 1 ||
+        info.resources.layers != 1 || info.size.width != info.size.height ||
+        (info.size.width != 32 && info.size.width != 64) ||
+        info.guest_size != u64(info.size.width) * info.size.width) {
+        return nullptr;
+    }
+    const int mode = BbSettings::Get().button_prompts;
+    if (mode == 1 || (mode == 0 && runtime_pad_is_xbox() != 1)) {
+        return nullptr;
+    }
+    const u64 hash = XXH3_64bits(std::bit_cast<const u8*>(info.guest_address), info.guest_size);
+    for (const auto& p : BbButtonArt::Prompts) {
+        if (p.ps_hash == hash && p.size == info.size.width && p.bytes == info.guest_size) {
+            return &p;
+        }
+    }
+    return nullptr;
+}
+
 void TextureCache::RefreshImage(Image& image) {
     WatchImage(image, "refresh entered");
     if (False(image.flags & ImageFlagBits::Dirty) || image.info.num_samples > 1) {
@@ -1092,6 +1120,21 @@ void TextureCache::RefreshImage(Image& image) {
     }
 
     scheduler.EndRendering();
+
+    if (const auto* prompt = XboxPrompt(image.info)) {
+        // Rows of blocks, as the detiler leaves them: the copies' offsets and pitches fit as they are.
+        auto& staging = buffer_cache.GetStreamBuffer();
+        const u64 at = staging.Copy(prompt->bc3, prompt->bytes, 16);
+        for (auto& copy : image_copies) {
+            copy.bufferOffset += at;
+        }
+        static std::atomic<u32> logged{0};
+        if (logged.fetch_add(1) < 32) {
+            std::printf("Button prompts: %s -> Xbox\n", prompt->name);
+        }
+        runtime.UploadImage(&image, staging.Handle(), image_copies);
+        return;
+    }
 
     const auto [in_buffer, in_offset] =
         buffer_cache.ObtainBufferForImage(image.info.guest_address, image.info.guest_size);

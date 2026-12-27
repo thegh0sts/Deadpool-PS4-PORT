@@ -429,7 +429,10 @@ int NearestOf(const int* values, int count, int value) {
 
 // The settings of launcher.ini (the Windows launcher's file) and, for the game's own ones, bbport.ini
 // (kPortKeys): the launcher reads both into one Ini and writes each key back to its own file.
-const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov"};
+const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov", "button_prompts"};
+// bbport.ini button_prompts: the game's button pictures (gpu/shim BbSettings::ButtonPromptKeys).
+const char* const kPromptNames[] = {"Auto", "PlayStation", "Xbox"};
+const char* const kPromptIds[] = {"auto", "playstation", "xbox"};
 bool IsPortKey(const std::string& key) {
     for (const char* k : kPortKeys) if (key == k) return true;
     return false;
@@ -447,6 +450,7 @@ struct Settings {
     std::string monitor_name;  // Monitor: 0 the primary, else its number in SDL's order (launcher.ini display = BB_DISPLAY), and its name
     int monitor = 0;
     int fov = kFovNormal;
+    int prompts = 0;  // kPromptIds
     bool update_never = true, menu_trace = false, validation = false, dark = true;
     bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true, skip_logos = false;
 
@@ -475,6 +479,7 @@ struct Settings {
         display = IndexOf(Displays(render).ids, Displays(render).count, ini.Get("output_size"), 0);
         fps = IndexOf(kFpsLimits, Count(kFpsLimits), ini.Get("fps_limit"), kFpsNormal);
         fov = IndexOf(kFovIds, Count(kFovIds), ini.Get("fov"), kFovNormal);
+        prompts = IndexOf(kPromptIds, Count(kPromptIds), ini.Get("button_prompts"), 0);
         present = IndexOf(kPresentIds, Count(kPresentIds), ini.Get("present_mode"), 0);
         // temporal, else the keys of v0.3 test builds before it (fsr1=0 was off); unset is FSR 1.
         const std::string temporal = ini.Get("temporal");
@@ -506,6 +511,7 @@ struct Settings {
         ini.Set("output_size", Displays(render).ids[display]);
         ini.Set("fps_limit", kFpsLimits[fps]);
         ini.Set("fov", kFovIds[fov]);
+        ini.Set("button_prompts", kPromptIds[prompts]);
         ini.Set("present_mode", kPresentIds[present]);
         ini.Set("temporal", kUpscalerIds[upscaler]);
         ini.Set("fullscreen", fullscreen ? "1" : "0");
@@ -2208,6 +2214,7 @@ private:
             SliderRow("Full turn at", "How far out a stick counts as pushed all the way.", &settings_.dead_outer, kOuterNames, Count(kOuterNames), normal.dead_outer);
             SwitchRow("Stick centre calibration", "Takes each stick's resting point as its centre.", &settings_.center_cal, true);
             SliderRow("Game language", "The game's text and voices.", &settings_.language, kLanguageNames, Count(kLanguageNames), normal.language);
+            SliderRow("Button prompts", "The buttons the game shows.", &settings_.prompts, kPromptNames, Count(kPromptNames), normal.prompts);
 #ifdef _WIN32
             Row("Buttons", "What each button does: set in the old launcher.", false, kControlW, kControlH, [&](float x, float y) {
                 if (Button("##buttons", x, y, kControlW, kControlH, "Open the old launcher", Look::Lined, 14)) OldLauncher();
@@ -2289,7 +2296,7 @@ private:
             settings_.fov = normal.fov;
             for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
         } else if (tab == 2) {
-            settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language;
+            settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language; settings_.prompts = normal.prompts;
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
         } else if (tab == 3) {
             // the game folder stays
@@ -2415,6 +2422,7 @@ private:
             {"Player 1 controller", "Automatic picks a connected controller for you. Choose one by name if you have more than one. The keyboard doesn't control the game for now."},
             {"Stick dead zone", "Raise it if Deadpool moves on his own with the stick let go (a drifting stick)."},
             {"Full turn at", "Below full range, a stick reaches its full turn before its edge: useful with worn sticks."},
+            {"Button prompts", "Auto shows Xbox buttons (A, B, X, Y, LB, RT, LS, View, Menu) when your controller is an Xbox one, and PlayStation buttons otherwise. The Xbox pictures are the port's own, drawn in the game's style."},
             {"Stick centre calibration", "Reads where each stick rests when the game starts and takes that as its centre."},
             {"Game language", "The language the game starts in: the European edition's five."},
             {"Buttons", "The old launcher's Controls tab changes what each button does, and shows the controller live."},

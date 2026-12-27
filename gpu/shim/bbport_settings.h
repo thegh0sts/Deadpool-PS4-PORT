@@ -46,6 +46,11 @@ inline constexpr const char* TrophyPositionIds[] = {"top", "top_left", "top_righ
 inline constexpr const char* TrophyPositionNames[] = {"Top", "Top left", "Top right", "Bottom", "Bottom left", "Bottom right"};
 inline constexpr const char* TrophyPositionNamesRu[] = {"Сверху", "Слева сверху", "Справа сверху", "Снизу", "Слева снизу", "Справа снизу"};
 inline constexpr int TrophyPositionCount = 6;
+/// The game's button pictures (bbport.ini button_prompts): auto = Xbox ones with an Xbox controller.
+inline constexpr const char* ButtonPromptKeys[] = {"auto", "playstation", "xbox"};
+inline constexpr const char* ButtonPromptNames[] = {"Auto (by controller)", "PlayStation", "Xbox"};
+inline constexpr const char* ButtonPromptNamesRu[] = {"Авто (по контроллеру)", "PlayStation", "Xbox"};
+inline constexpr int ButtonPromptCount = 3;
 inline constexpr int EffectCount = int(sizeof(Effects) / sizeof(Effects[0]));
 /// SacredFire: game patches (patches/*.xml), selected by these bbport.ini keys and compiled into
 /// the executable at start by scripts/patches.py (GAME_PATCH_KEYS); a restart applies a change.
@@ -107,6 +112,7 @@ struct Values {
     std::atomic<float> reactive_max{0.9f};
     std::atomic<int> debug_view{DebugNone};
     std::atomic<bool> show_fps{false};
+    std::atomic<int> button_prompts{0}; ///< bbport.ini button_prompts: ButtonPromptKeys (texture_cache.cpp)
     std::atomic<int> fov{100};    ///< bbport.ini fov: the camera's field of view, percent of the game's own (runtime_fov.c)
     std::atomic<bool> trophy_popups{true}; ///< bbport.ini trophy_popups: the notice when a trophy unlocks
     std::atomic<int> trophy_position{0};   ///< bbport.ini trophy_position: TrophyPositionIds

@@ -762,6 +762,18 @@ static void sample(PadData *d) {
     touch_ids(d);
 }
 
+/* deadpool-port: whether player 1's controller is an Xbox one (the GPU side's button prompts, Auto):
+ * 1 Xbox 360 / Xbox One / Series, 0 another kind, -1 none connected. */
+int runtime_pad_is_xbox(void) {
+    pthread_mutex_lock(&lock);
+    int result=-1;
+    if (gamepad && SDL_GamepadConnected(gamepad)) {
+        const SDL_GamepadType t=SDL_GetGamepadType(gamepad);
+        result=t==SDL_GAMEPAD_TYPE_XBOX360 || t==SDL_GAMEPAD_TYPE_XBOXONE;
+    }
+    pthread_mutex_unlock(&lock);
+    return result;
+}
 static ABI int32_t pad_init(void) { pthread_mutex_lock(&lock); initialized=1; pthread_mutex_unlock(&lock); return 0; }
 /* Handles are the user ids: 1 is the player's port, 2..4 the split-screen ports while assigned. */
 static int handle_open(int32_t handle) {

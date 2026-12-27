@@ -380,3 +380,18 @@ the folder's title (saves, cache, DLC, patches). The runtime takes its title fro
 with a real CUSA03245 dump (none here); checked with the EU files under a US param.sfo.
 Also: patches.py's constrained-aspect site is optional (a missing site is reported; the widescreen
 writes stay), which fixed two ScreenSize tests failing since 2026-12-23.
+
+## Xbox button prompts (2026-12-27)
+
+From the owner's dump (BB_DUMP_TEXTURES, 1022 textures, all tile mode 13 = Thin1DThin: 8x8-block
+micro tiles, blocks in x0 y0 x1 y1 x2 y2 order), the game's PlayStation button pictures are BC3
+Unorm, one mip: Cross 64 and 32 px, Circle 64 and 32, Square, Triangle, L1, R2, the left stick,
+the touchpad and Options (32 px). tools/make_xbox_prompts.py draws the port's own Xbox ones (A, B,
+X, Y, LB, RT, LS, View, Menu; shapes and Barlow Condensed, OFL) and writes gpu/shim/
+bbport_button_art.h (BC3 blocks in rows, and the XXH3 of each PlayStation picture's guest bytes).
+TextureCache::RefreshImage (XboxPrompt) uploads that picture from the stream buffer in place of the
+game's when bbport.ini button_prompts=xbox, or auto (the default) with an Xbox controller as player
+1 (runtime_pad_is_xbox, SDL_GetGamepadType). Read at upload: a change shows on the next menu or
+level. Log: "Button prompts: <name> -> Xbox". Not seen yet: R1, L2, R2's twin L2, the right stick,
+the d-pad, Share; dump again on screens that show them and add their hashes to the tool.
+The dump is game art: never committed (out/ is ignored).
