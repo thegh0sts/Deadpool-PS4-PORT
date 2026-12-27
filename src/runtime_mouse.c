@@ -34,6 +34,8 @@ typedef ABI uint32_t (*InputAxisFn)(void *self, void *viewport, int32_t controll
                                     float delta_time, int32_t gamepad);
 static InputAxisFn original;
 static unsigned char *image_base;
+static void *volatile viewport_client; /* the last InputAxis this (runtime_camscan.c) */
+void *runtime_mouse_viewport_client(void) { return viewport_client; }
 static volatile int installed;
 static float scale=1.0f;
 static int invert;
@@ -47,6 +49,7 @@ static ABI uint32_t hook(void *self, void *viewport, int32_t controller, uint64_
                          int32_t gamepad) {
     static uint64_t last;
     static unsigned sent;
+    viewport_client=self;
     if (!gamepad || !runtime_mouse_wanted()) return original(self,viewport,controller,key,delta,delta_time,gamepad);
     uint32_t right_x, right_y;
     memcpy(&right_x,image_base+NAME_RIGHT_X,4);

@@ -1025,6 +1025,21 @@ int runtime_memory_vma_info(uintptr_t address, int *prot, int *type, uintptr_t *
     read_unlock();
     return ok;
 }
+/* deadpool-port: the mapped guest ranges the CPU can write and the GPU doesn't use (the game's heap),
+ * for the camera scan (runtime_camscan.c); returns how many there are, fills up to max. */
+size_t runtime_memory_cpu_ranges(uintptr_t *starts, uintptr_t *ends, size_t max) {
+    read_lock();
+    size_t n=0;
+    for (size_t i=0;i<vma_count;++i) {
+        const Vma *v=&vmas[i];
+        if (v->kind==KIND_RESERVED || !(v->prot&2) || (v->prot&0x30)) continue;
+        if (n && n<=max && ends[n-1]==v->start) { ends[n-1]=v->end; continue; }
+        if (n<max) { starts[n]=v->start; ends[n]=v->end; }
+        ++n;
+    }
+    read_unlock();
+    return n;
+}
 /* Writes through the backing view; 0 when part of the range has no backing. */
 /* Guest-visible writes from the GPU side (fence labels, WriteData, downloads): every byte is
  * stored once. glibc's memcpy copies 4-7 bytes as two overlapping 4-byte stores (the same

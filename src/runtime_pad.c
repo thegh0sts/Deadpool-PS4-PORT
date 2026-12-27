@@ -696,6 +696,17 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
     }
     if (k) apply_keyboard(d,k);
     if (keyboard) note_active_device(g,k);
+    /* deadpool-port: F10 starts the camera scan (runtime_camscan.c), which then holds the right stick. */
+    if (k) {
+        static int f10;
+        if (k[SDL_SCANCODE_F10] && !f10) runtime_camscan_start();
+        f10=k[SDL_SCANCODE_F10];
+    }
+    int sx, sy;
+    if (keyboard && runtime_camscan_stick(&sx,&sy)) {
+        d->right_x=(uint8_t)(128+sx*127-(sx<0));
+        d->right_y=(uint8_t)(128+sy*127-(sy<0));
+    }
 }
 /* deadpool-port: keyboard and mouse are on unless input_device=controller (bbport.ini); BB_KEYBOARD=0/1
  * overrides it. */

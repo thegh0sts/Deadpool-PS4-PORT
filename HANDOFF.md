@@ -229,6 +229,13 @@ pixels/DeltaTime/1600 * sensitivity, not clamped to 1, so no turn cap; a frame w
 call gets its own. Untested in the game: if the camera turns but caps at a full push, the game
 clamps the value after InputAxis. BB_MOUSE_LOOK=stick falls back to window.cpp's motion as a pushed
 right stick (speed over 20 ms, 100% = 1600 px/s full push, 22% start).
+Result of that: works, but feels like a stick (the game's camera applies its own acceleration and
+turn-speed cap to the stick value). Next: find the camera's yaw/pitch in memory and write it.
+src/runtime_camscan.c (diagnostic, F10 in game with keyboard on): holds the right stick
+right/left/still in turns, diffs the game's CPU-only heap (runtime_memory_cpu_ranges) and the
+image's data for ints (65536 a turn) or floats (degrees/radians) that follow, logs "Camera scan:"
+candidates, pitch words beside them (stick down) and pointer paths from the GameViewportClient
+(the InputAxis this) up to 3 steps.
 
 ## Frame rate by level (BB_FPS=auto, default)
 Skipping UE3's FEngineLoop::Tick wait (`unlock_fps`) stretches and skews the main menu's
