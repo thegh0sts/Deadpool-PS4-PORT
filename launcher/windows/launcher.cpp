@@ -801,9 +801,9 @@ std::string GameLanguage() {
 
 /// launcher.ini aspect=21:9, else (before the setting) screen_size=2560x1080.
 // The game's sizes for each ratio (launcher.ini screen_size; the new launcher's Game resolution):
-// the first is the PS4's own height.
-const char* const kGameSizes169[] = {"", "2560x1440", "3840x2160"};
-const char* const kGameSizes219[] = {"2560x1080", "3440x1440", "3840x1600"};
+// the first is the PS4's own height; 720p (last, so the first stays the default) is the smaller one.
+const char* const kGameSizes169[] = {"", "2560x1440", "3840x2160", "1280x720"};
+const char* const kGameSizes219[] = {"2560x1080", "3440x1440", "3840x1600", "1720x720"};
 bool Ultrawide() {
     const std::string aspect = g_app.launcher.Get("aspect");
     if (!aspect.empty()) return aspect == "21:9";
