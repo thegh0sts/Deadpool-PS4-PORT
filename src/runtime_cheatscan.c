@@ -104,7 +104,9 @@ static void describe(uintptr_t tagged) {
     const uintptr_t at=tagged&~(uintptr_t)3;
     uint64_t image_size=0;
     const uintptr_t image=runtime_probe_image(&image_size);
-    printf("Cheat finder:   %#llx (%s)",(unsigned long long)at,kind_names[tagged&3]);
+    uint32_t raw=0; float f=0;
+    safe_read(&raw,at,4); memcpy(&f,&raw,4);
+    printf("Cheat finder:   %#llx (%s) = %d / %g",(unsigned long long)at,kind_names[tagged&3],(int32_t)raw,(double)f);
     const uintptr_t controller=runtime_mouse_controller();
     if (controller && at>=controller && at-controller<0x4000) printf("  = controller+0x%llx",(unsigned long long)(at-controller));
     printf("\n");
@@ -235,7 +237,8 @@ static void *changed_by(void *arg) {
 }
 static void *run(void *arg) {
     if (next_step==1) next_search(arg); else if (next_step==2) take_snapshot(arg); else if (next_step==3) changed_by(arg); else first_search(arg);
-    if (found_count && found_count<=16)
+    /* Each one described once the list is short; the image pointers and paths only when very short. */
+    if (found_count && found_count<=40)
         for (size_t i=0;i<found_count;++i) describe(found[i]);
     fflush(stdout);
     searched=1;
