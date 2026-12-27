@@ -131,8 +131,9 @@ static void *look_for_controller(void *arg) {
         last_full=now_us();
         count=whole_heap(found,count);
     }
+    (void)gen; /* the menu's object may be among them: confirm() tells */
     pthread_mutex_lock(&cand_lock);
-    if (gen==generation) {
+    {
         for (int i=0;i<count;++i) {
             int known=0;
             for (int j=0;j<cand_count;++j) if (cands[j]==found[i]) known=1;
@@ -142,7 +143,8 @@ static void *look_for_controller(void *arg) {
     const int total=cand_count;
     pthread_mutex_unlock(&cand_lock);
     static int reported;
-    if (count && reported++<8) printf("Mouse look: %d object(s) like the player's controller; the one that follows the mouse is taken\n",total);
+    if (count && reported++<8) printf("Mouse look: %d object(s) like the player's controller (%d new); the one that follows the mouse is taken\n",total,count);
+    else if (!count && reported++<8) printf("Mouse look: no object like the player's controller found yet\n");
     fflush(stdout);
     looking=0;
     return NULL;
@@ -182,6 +184,9 @@ static void confirm(int sign) {
         cand_yaw[i]=y;
         if (sign && d!=0 && (d>0)==(sign>0) && d>-8000 && d<8000) { if (moved<0) moved=i; else others=1; }
     }
+    static int noted;
+    if (sign && cand_count && (moved<0 || others) && noted++<6)
+        printf("Mouse look: %d candidate(s), %s moved with the mouse\n",cand_count,moved<0 ? "none" : "more than one");
     if (moved>=0 && !others && plausible(cands[moved])) {
         controller=cands[moved];
         printf("Mouse look: the camera's rotation at %#llx follows the mouse: it is turned directly now\n",(unsigned long long)(cands[moved]+ROTATION));
