@@ -388,6 +388,8 @@ extern "C" long runtime_cheat_count(void);
 extern "C" int runtime_cheat_set(int32_t value);
 extern "C" int runtime_cheat_has_snapshot(void);
 extern "C" int runtime_cheat_direction(int which);
+extern "C" int runtime_cheat_watch(int on);
+extern "C" int runtime_cheat_watching(void);
 void Hint(const char* text);
 // deadpool-port: cheats (src/runtime_cheats.c). Not saved: each start begins without them.
 extern "C" void runtime_cheat_infinite_dp(int on);
@@ -465,6 +467,11 @@ void CheatFinder() {
         ImGui::InputInt(BbSettings::MenuText("Set to", "Записать"), &set_to, 0, 0);
         ImGui::SameLine();
         if (ImGui::Button(BbSettings::MenuText("Set", "Записать##set"))) runtime_cheat_set(set_to);
+        // What writes it: the instruction that takes ammo off, to patch for every gun.
+        const bool watching = runtime_cheat_watching() != 0;
+        if (ImGui::Button(watching ? BbSettings::MenuText("Stop watching", "Остановить")
+                                   : BbSettings::MenuText("Watch what changes it", "Следить за записью")))
+            runtime_cheat_watch(watching ? 0 : 1);
     }
     Hint(BbSettings::MenuText("Type the number the game shows (your DP points, a gun's ammo) and press New search. Change it "
                               "in the game (spend or earn some, fire a shot), type the new number and press Next search; "

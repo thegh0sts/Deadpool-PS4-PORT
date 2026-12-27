@@ -512,3 +512,9 @@ counter), +0x6e4 (DP) and +0x700 (0 -> 65.55): a progress/stats object, not wher
 the finder's direction searches (Snapshot, then Went down / Went up / Unchanged, added for this)
 for health and momentum.
 
+Ammo (2026-12-28): "changed by -1" ends on ints that Set sticks to (999999 -> 999998 on the next
+shot), but each search on the same gun ended at other addresses (0x100d710c48 / ca8, 0x60 apart, an
+array of 0x30-byte records with 0x100000e at -0x20; later 0x1001eb90d8, 0x100d1b0a28). So the cheat
+won't find it by address: the finder's "Watch what changes it" (a hardware write breakpoint, DR0, on
+every thread; Windows) logs the instruction that writes it, to patch the decrement itself.
+

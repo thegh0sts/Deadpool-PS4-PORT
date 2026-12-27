@@ -289,3 +289,84 @@ int runtime_cheat_has_snapshot(void) { return snapshot!=NULL; }
 int runtime_cheat_direction(int which) {
     return runtime_cheat_search(which>0 ? DELTA_UP : which<0 ? DELTA_DOWN : DELTA_SAME,3);
 }
+
+/* Watch: which instructions write the first address left (a hardware write breakpoint, DR0, on every
+ * thread). For a number like ammo, the instruction that takes one off can then be patched for every
+ * gun at once. "Stop watching" logs each instruction (image offset of the one after the write) and
+ * how often it wrote. Windows only. */
+#ifdef _WIN32
+#include <tlhelp32.h>
+enum { MAX_WRITERS=32 };
+static volatile uintptr_t watch_at;
+static volatile LONG writer_count;
+static uintptr_t writer_rip[MAX_WRITERS];
+static volatile LONG writer_hits[MAX_WRITERS];
+static PVOID watch_handler;
+static LONG CALLBACK watch_fault(EXCEPTION_POINTERS *info) {
+    if (info->ExceptionRecord->ExceptionCode!=EXCEPTION_SINGLE_STEP || !(info->ContextRecord->Dr6&1)) return EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t rip=(uintptr_t)info->ContextRecord->Rip;
+    LONG n=writer_count;
+    int i=0;
+    for (;i<n;++i) if (writer_rip[i]==rip) break;
+    if (i==n && n<MAX_WRITERS) { writer_rip[n]=rip; InterlockedIncrement(&writer_count); }
+    if (i<MAX_WRITERS) InterlockedIncrement(&writer_hits[i]);
+    info->ContextRecord->Dr6=0;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+static int set_debug_registers(uintptr_t at) {
+    HANDLE snap=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
+    if (snap==INVALID_HANDLE_VALUE) return 0;
+    THREADENTRY32 te; te.dwSize=sizeof(te);
+    const DWORD pid=GetCurrentProcessId(), self=GetCurrentThreadId();
+    int done=0;
+    for (BOOL ok=Thread32First(snap,&te);ok;ok=Thread32Next(snap,&te)) {
+        if (te.th32OwnerProcessID!=pid || te.th32ThreadID==self) continue;
+        HANDLE t=OpenThread(THREAD_GET_CONTEXT|THREAD_SET_CONTEXT|THREAD_SUSPEND_RESUME,FALSE,te.th32ThreadID);
+        if (!t) continue;
+        if (SuspendThread(t)!=(DWORD)-1) {
+            CONTEXT c; memset(&c,0,sizeof(c)); c.ContextFlags=CONTEXT_DEBUG_REGISTERS;
+            if (GetThreadContext(t,&c)) {
+                c.Dr0=at;
+                /* L0, write only (RW0=01), 4 bytes (LEN0=11); off: all clear. */
+                c.Dr7=at ? (c.Dr7&~(DWORD64)0xf0003)|1|(1ull<<16)|(3ull<<18) : (c.Dr7&~(DWORD64)0xf0003);
+                c.Dr6=0;
+                done+=SetThreadContext(t,&c)!=0;
+            }
+            ResumeThread(t);
+        }
+        CloseHandle(t);
+    }
+    CloseHandle(snap);
+    return done;
+}
+int runtime_cheat_watch(int on) {
+    if (on) {
+        if (busy || !searched || !found_count) return 0;
+        writer_count=0;
+        memset((void *)writer_hits,0,sizeof(writer_hits));
+        if (!watch_handler) watch_handler=AddVectoredExceptionHandler(1,watch_fault);
+        watch_at=found[0]&~(uintptr_t)3;
+        const int threads=set_debug_registers(watch_at);
+        printf("Cheat finder: watching writes to %#llx on %d threads\n",(unsigned long long)watch_at,threads);
+    } else {
+        set_debug_registers(0);
+        uint64_t image_size=0;
+        const uintptr_t image=runtime_probe_image(&image_size);
+        printf("Cheat finder: writes to %#llx: %ld instruction(s)\n",(unsigned long long)watch_at,(long)writer_count);
+        for (LONG i=0;i<writer_count;++i) {
+            const uintptr_t r=writer_rip[i];
+            if (image && r>=image && r<image+image_size)
+                printf("Cheat finder:   after image+0x%llx: %ld times\n",(unsigned long long)(r-image),(long)writer_hits[i]);
+            else
+                printf("Cheat finder:   after %#llx (outside the game): %ld times\n",(unsigned long long)r,(long)writer_hits[i]);
+        }
+        watch_at=0;
+    }
+    fflush(stdout);
+    return 1;
+}
+int runtime_cheat_watching(void) { return watch_at!=0; }
+#else
+int runtime_cheat_watch(int on) { (void)on; printf("Cheat finder: watching needs Windows\n"); return 0; }
+int runtime_cheat_watching(void) { return 0; }
+#endif
