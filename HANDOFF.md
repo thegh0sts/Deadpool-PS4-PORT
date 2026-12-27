@@ -392,6 +392,6 @@ bbport_button_art.h (BC3 blocks in rows, and the XXH3 of each PlayStation pictur
 TextureCache::RefreshImage (XboxPrompt) uploads that picture from the stream buffer in place of the
 game's when bbport.ini button_prompts=xbox, or auto (the default) with an Xbox controller as player
 1 (runtime_pad_is_xbox, SDL_GetGamepadType). Read at upload: a change shows on the next menu or
-level. Log: "Button prompts: <name> -> Xbox". Added: the highlighted 64 px Circle (glow ring) -> a plain full-size B, to match A beside it (owner, 2026-12-27). Face buttons: the "brighter" style (light ring, dark disc, coloured letter). Not seen yet: R1, L2, the right stick,
+level. Log: "Button prompts: <name> -> Xbox". Added: the highlighted 64 px Circle (glow ring) -> a plain full-size B, to match A beside it (owner, 2026-12-27). Face buttons: the "brighter" style (light ring, dark disc, coloured letter). Second dump: L2 -> LT, the right stick (R) and R3 -> RS, the d-pad (up, down, right; 64 px, the pad set off for its arrow) -> a solid Xbox plus with the arm lit; View mirrored (back window top left). Not seen yet: R1, d-pad left,
 the d-pad, Share; dump again on screens that show them and add their hashes to the tool.
 The dump is game art: never committed (out/ is ignored).

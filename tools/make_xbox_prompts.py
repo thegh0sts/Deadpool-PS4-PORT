@@ -72,6 +72,36 @@ def stick(size, label):
     return im
 
 
+def dpad(size, direction):
+    """Xbox's d-pad, one solid plus, with the arm for `direction` lit and an arrow beyond it (the game's
+    PlayStation d-pad pictures: four arrows, the pad set off to leave room for the arrow)."""
+    n = size * SS
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    cx, cy = {'up': (0.5, 0.6), 'down': (0.5, 0.4), 'left': (0.62, 0.5), 'right': (0.38, 0.5)}[direction]
+    cx, cy = cx * n, cy * n
+    arm, half = n * 0.29, n * 0.105  # from the centre to an arm's end; half an arm's width
+    edge = max(2, round(n * 0.035))
+    def plus(grow, fill):
+        a, h = arm + grow, half + grow
+        d.rounded_rectangle((cx - a, cy - h, cx + a, cy + h), radius=h * 0.45, fill=fill)
+        d.rounded_rectangle((cx - h, cy - a, cx + h, cy + a), radius=h * 0.45, fill=fill)
+    plus(edge, (12, 12, 14, 255))
+    plus(0, (78, 78, 82, 255))
+    dx, dy = {'up': (0, -1), 'down': (0, 1), 'left': (-1, 0), 'right': (1, 0)}[direction]
+    # The lit arm: from the centre outwards.
+    x0, x1 = sorted((cx + dx * half * 0.3, cx + dx * arm)) if dx else (cx - half, cx + half)
+    y0, y1 = sorted((cy + dy * half * 0.3, cy + dy * arm)) if dy else (cy - half, cy + half)
+    d.rounded_rectangle((x0, y0, x1, y1), radius=half * 0.45, fill=(226, 226, 226, 255))
+    # The arrow beyond it.
+    tip, base, wide = arm + n * 0.2, arm + n * 0.06, n * 0.085
+    if dx:
+        pts = [(cx + dx * tip, cy), (cx + dx * base, cy - wide), (cx + dx * base, cy + wide)]
+    else:
+        pts = [(cx, cy + dy * tip), (cx - wide, cy + dy * base), (cx + wide, cy + dy * base)]
+    d.polygon(pts, fill=WHITE)
+    return im
+
+
 def view(size):  # View: two overlapping windows
     n = size * SS
     im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
@@ -81,7 +111,7 @@ def view(size):  # View: two overlapping windows
     lw = max(2, round(n * 0.05))
     d.rounded_rectangle((n * 0.40, n * 0.30, n * 0.72, n * 0.56), radius=n * 0.03, outline=WHITE, width=lw)
     d.rounded_rectangle((n * 0.28, n * 0.44, n * 0.60, n * 0.70), radius=n * 0.03, fill=DISC, outline=WHITE, width=lw)
-    return im
+    return im.transpose(Image.FLIP_LEFT_RIGHT)  # the back window at the top left, as on the controller
 
 
 def menu(size):  # Menu: three lines
@@ -109,7 +139,13 @@ PROMPTS = [
     ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y')),
     ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False)),
     ('r2',           0x675c660427e25340, 32, lambda s: shoulder(s, 'RT', True)),
+    ('l2',           0x683b3421d77e38fd, 32, lambda s: shoulder(s, 'LT', True)),
     ('lstick',       0x7e3fa12bd7005da6, 32, lambda s: stick(s, 'LS')),
+    ('rstick',       0x4d138e348231d6f3, 32, lambda s: stick(s, 'RS')),
+    ('r3',           0x937edd070695a2b8, 32, lambda s: stick(s, 'RS')),
+    ('dpad_up',      0x92574a01a7ab2c1d, 64, lambda s: dpad(s, 'up')),
+    ('dpad_down',    0x1b488c132fbf52c9, 64, lambda s: dpad(s, 'down')),
+    ('dpad_right',   0xc7f23532a780de53, 64, lambda s: dpad(s, 'right')),
     ('touchpad',     0x1e58edb5fb5dba20, 32, view),
     ('options',      0xfba47c5c9d31b739, 32, menu),
 ]
