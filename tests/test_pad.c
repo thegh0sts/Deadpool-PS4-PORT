@@ -6,6 +6,10 @@
 static int capture;
 int bbgpu_overlay_captures_input(void) { return capture; }
 int bbgpu_pad_rescan_take(void) { return 0; }
+static float mouse_vx, mouse_vy;
+void bbgpu_mouse_velocity(double window_s, float *vx, float *vy) { (void)window_s; *vx=mouse_vx; *vy=mouse_vy; }
+int bbgpu_mouse_take_wheel(void) { return 0; }
+int bbgpu_mouse_captured(void) { return 0; }
 uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *name) {
     (void)table; (void)count; (void)name;
     return 0;
@@ -30,7 +34,8 @@ int main(void) {
     int config_fd=mkstemp(config);
     assert(config_fd>=0);
     const char controls[]="upscaler=fsr3\npad.cross=b\npad.circle=a\npad.r2=rightshoulder\n"
-                          "pad.r1=righttrigger\nkey.cross=X, Space\npad.bogus=a\n";
+                          "pad.r1=righttrigger\nkey.cross=X, Space\npad.bogus=a\nkey.square=Mouse Left\n"
+                          "key.left=1, wheel down\nmouse_sensitivity=200\nmouse_invert_y=1\n";
     assert(write(config_fd,controls,sizeof(controls)-1)==(ssize_t)(sizeof(controls)-1));
     close(config_fd);
     setenv("BB_CONFIG",config,1);
@@ -94,6 +99,20 @@ int main(void) {
     assert(data.buttons==(BTN_CROSS|BTN_R2|BTN_R1) && data.r2==255);
     assert(bindings[IN_CROSS].key_count==2 && bindings[IN_CROSS].keys[0]==SDL_SCANCODE_X &&
            bindings[IN_CROSS].keys[1]==SDL_SCANCODE_SPACE);
+    /* deadpool-port: mouse buttons and the wheel as keys; the mouse as the right stick. */
+    assert(bindings[IN_SQUARE].key_count==1 && bindings[IN_SQUARE].keys[0]==KEY_MOUSE_LEFT);
+    assert(bindings[IN_LEFT].key_count==2 && bindings[IN_LEFT].keys[1]==KEY_WHEEL_DOWN);
+    assert(bindings[IN_TRIANGLE].keys[0]==KEY_MOUSE_RIGHT && mouse_sensitivity==200 && mouse_invert_y==1);
+    {
+        PadData m; memset(&m,0,sizeof m); m.right_x=m.right_y=128;
+        apply_mouse_look(&m);
+        assert(m.right_x==128 && m.right_y==128);          /* still: the controller's stick stays */
+        mouse_vx=200; mouse_vy=0; apply_mouse_look(&m);
+        assert(m.right_x>128+28 && m.right_x<128+60);      /* a slow move is past the game's dead zone */
+        mouse_vx=0; mouse_vy=50000; apply_mouse_look(&m);
+        assert(m.right_y==1);                              /* inverted, all the way */
+        mouse_vx=mouse_vy=0;
+    }
     SDL_CloseJoystick(joystick);
     if (gamepad) SDL_CloseGamepad(gamepad);
     gamepad=NULL;

@@ -31,6 +31,13 @@ int bbgpu_text_input_begin(const char *initial_utf8, const char *prompt_utf8);
 int bbgpu_text_input_poll(char *out_utf8, uint64_t size);
 /* 1 while the in-game settings menu is open: the game's pad input is held neutral. */
 int bbgpu_overlay_captures_input(void);
+/* Keyboard and mouse: the mouse's movement while the game holds it (relative mode), as a speed in
+ * pixels per second over the last window_s seconds; and the wheel's notches since the last call
+ * (up positive). Both 0 while the mouse is free. */
+void bbgpu_mouse_velocity(double window_s, float *vx, float *vy);
+int bbgpu_mouse_take_wheel(void);
+/* 1 while the game window holds the mouse. */
+int bbgpu_mouse_captured(void);
 /* SacredFire: 1 once after the in-game menu's "Rescan controllers" button (runtime_pad.c restarts
  * SDL's gamepad subsystem and enumerates devices afresh); cleared by the call. */
 int bbgpu_pad_rescan_take(void);

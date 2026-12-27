@@ -12,6 +12,37 @@
 #include "sdl_window.h"
 #include "bbport_overlay.h"
 #include "bbport_settings.h"
+#include <atomic>
+#include <iterator>
+#include <mutex>
+
+extern "C" int runtime_mouse_wanted(void); // runtime_pad.c
+
+// Keyboard and mouse: the mouse's motion while the window holds it, timestamped, for the right stick
+// (runtime_pad.c), and the wheel's notches.
+namespace {
+struct MouseMove { u64 ns; float dx, dy; };
+std::mutex mouse_mutex;
+MouseMove mouse_moves[512];
+size_t mouse_next = 0;
+std::atomic<int> mouse_wheel{0};
+std::atomic<bool> mouse_held{false};
+} // namespace
+
+extern "C" void bbgpu_mouse_velocity(double window_s, float* vx, float* vy) {
+    *vx = *vy = 0;
+    if (!mouse_held) return;
+    const u64 now = SDL_GetTicksNS(), from = now - u64(window_s * 1e9);
+    float x = 0, y = 0;
+    std::scoped_lock lock{mouse_mutex};
+    for (const MouseMove& m : mouse_moves) {
+        if (m.ns >= from && m.ns <= now) { x += m.dx; y += m.dy; }
+    }
+    *vx = float(x / window_s);
+    *vy = float(y / window_s);
+}
+extern "C" int bbgpu_mouse_take_wheel(void) { return mouse_wheel.exchange(0); }
+extern "C" int bbgpu_mouse_captured(void) { return mouse_held ? 1 : 0; }
 
 namespace Frontend {
 
@@ -308,6 +339,18 @@ bool WindowSDL::PollEvents() {
             continue;
         }
         switch (event.type) {
+        case SDL_EVENT_MOUSE_MOTION:
+            if (mouse_held) {
+                std::scoped_lock lock{mouse_mutex};
+                mouse_moves[mouse_next++ % std::size(mouse_moves)] = {event.motion.timestamp, event.motion.xrel, event.motion.yrel};
+            }
+            break;
+        case SDL_EVENT_MOUSE_WHEEL:
+            if (mouse_held && event.wheel.integer_y != 0) {
+                const int notches = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.integer_y : event.wheel.integer_y;
+                mouse_wheel += notches;
+            }
+            break;
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         case SDL_EVENT_WINDOW_RESIZED: {
             int w = 0, h = 0;
@@ -331,7 +374,22 @@ bool WindowSDL::PollEvents() {
 // Issue #3: the OS cursor over the game. Hidden in fullscreen, and in a window after 3 s without
 // moving the mouse; always shown while the settings menu is open.
 void WindowSDL::UpdateCursor() {
-    const bool fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+    const SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    const bool fullscreen = (flags & SDL_WINDOW_FULLSCREEN) != 0;
+    // Keyboard and mouse: the window holds the mouse (relative mode, for the camera) while it has
+    // focus and the settings menu is closed; Insert (the menu) or Alt+Tab lets it go.
+    const bool hold = runtime_mouse_wanted() && !BbOverlay::MenuOpen() && (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
+    if (hold != mouse_held) {
+        if (SDL_SetWindowRelativeMouseMode(window, hold) || !hold) {
+            mouse_held = hold;
+            if (!hold) {
+                std::scoped_lock lock{mouse_mutex};
+                for (MouseMove& m : mouse_moves) m = {};
+                mouse_wheel = 0;
+            }
+            LOG_INFO(Frontend, "Mouse {}", hold ? "held by the game (Insert or Alt+Tab lets it go)" : "free");
+        }
+    }
     const bool hide = !BbOverlay::MenuOpen() &&
                       (fullscreen || SDL_GetTicks() - last_mouse_motion_ms > 3000);
     if (hide != cursor_hidden) {

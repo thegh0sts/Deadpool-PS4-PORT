@@ -196,12 +196,23 @@ output 3440x1440 + FSR 1. bbport.ini `output_res` is still only the (off) tempor
   (likely stretched), GPU memory at 3840x1600 (render targets ~3x those of 1080p), other
   projections that may need the same change (0x2dd2b3: fixed 45-degree FOV; 0x2e8c02; 0x3bc3a1).
 
-## Keyboard and mouse (parked)
+## Keyboard and mouse
 
-The launcher's Keyboard page was removed and keyboard/mouse bindings are on hold until the user
-has the official PC controls of Deadpool to copy. The runtime still has its default keys
-(src/runtime_pad.c bind_defaults, bbport.ini key.* lines); the launcher's KeyboardTab() is kept,
-unused, for when the page comes back with Deadpool's actions.
+On by default (bbport.ini keyboard_mouse=0 turns it off; BB_KEYBOARD=0/1 overrides). Deadpool's own
+default keys are in src/runtime_pad.c bind_defaults and, the same, in the launcher's Keyboard tab
+(tab 7, kKeyActions): WASD move, mouse look, Space/Return jump, Mouse Left light, Mouse Right heavy,
+Left Shift/Backspace counter, Q/Mouse 4 aim, F/Mouse 5 fire, E/R reload-interact, G gadget, C swap
+shoulder, T/Up look at, 1/2/3 and the arrows the d-pad (wheel: next gun / next melee), Tab weapons
+and upgrades, Escape pause. These are the port's choice: Deadpool PC's 2013 defaults were not found
+in a citable form (players called them awkward). Key names are SDL scancode names plus Mouse Left,
+Mouse Right, Mouse Middle, Mouse 4, Mouse 5, Wheel Up, Wheel Down; the launcher writes a key.<input>
+line only for an action that differs from the defaults.
+
+Mouse look: gpu/shim/window.cpp holds the mouse (relative mode) while the window has focus and the
+port menu is closed, and keeps the timestamped motion; runtime_pad.c turns its speed over the last
+20 ms into the right stick (100%: 1600 px/s is a full push; any movement starts at 22%, past the
+game's own dead zone; mouse_sensitivity=<percent>, mouse_invert_y=1). The turn speed is capped by
+the game's stick speed. Untested on the real game: the dead-zone start and the scale may need tuning.
 
 ## Frame rate by level (BB_FPS=auto, default)
 Skipping UE3's FEngineLoop::Tick wait (`unlock_fps`) stretches and skews the main menu's

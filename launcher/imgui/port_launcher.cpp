@@ -1494,6 +1494,7 @@ public:
         for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
         trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
         trophy_place_ = IndexOf(kTrophyPlaceIds, Count(kTrophyPlaceIds), PortValue(places_.data, "trophy_position"), 0);
+        LoadKeys();
         LoadPageArt();
         // The port has no updater (scripts/self_update.py): the version button opens the releases page.
         if (!IsFile(Join(Join(places_.root, "scripts"), "self_update.py"))) update_.state = UpdateCheck::Failed;
@@ -1579,16 +1580,16 @@ public:
     }
 
 private:
-    static constexpr int kTabs = 7;
+    static constexpr int kTabs = 8;
     // The tabs shown, in order (their numbers are Tab()'s): a game without online play has no Online.
 #if defined(GAME_DEADPOOL)  // no Online, and one theme: no Appearance
-    static constexpr int kTabOrder[] = {0, 2, 6, 3, 5};  // 6: Buttons, what each one does
+    static constexpr int kTabOrder[] = {0, 2, 6, 7, 3, 5};  // 6: Buttons, what each one does; 7: Keyboard
 #elif GAME_HAS_ONLINE
     static constexpr int kTabOrder[] = {0, 1, 2, 3, 4, 5};
 #else
     static constexpr int kTabOrder[] = {0, 2, 3, 4, 5};
 #endif
-    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons"};
+    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons", "Keyboard"};
 #ifdef _WIN32
     static constexpr int kMoreItems = 2;  // the old launcher, the logs
 #else
@@ -2189,6 +2190,7 @@ private:
     void Tab(int tab) {
         const Settings normal;
         if (tab == 6) { ButtonsTab(); return; }
+        if (tab == 7) { KeyboardTab(); return; }
         if (tab == 0) {
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
@@ -2286,6 +2288,7 @@ private:
     // A tab's choices back to the defaults; names, addresses, the account and the game folder stay.
     void Reset(int tab) {
         if (tab == 6) return;  // Buttons: nothing to reset
+        if (tab == 7) { ResetKeys(); return; }
         const Settings normal;
         if (tab == 0) {
             settings_.render = normal.render; settings_.size = normal.size; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
@@ -2485,6 +2488,10 @@ private:
             Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts, with the ") +
                     (ShowXbox() ? "Xbox button first, then the PlayStation one" : "PlayStation button first, then the Xbox one") +
                     " (Controls > Button prompts). To change what a button does, use the old launcher (the menu beside Play).", {});
+        } else if (tab_ == 7) {
+            Explain("Keyboard and mouse", "Click a box, then press a key or a mouse button for it; right-click a box to clear it. Each action "
+                    "takes up to three, and a key moves to the action you give it. In the game the mouse turns the camera while the window holds "
+                    "it: Insert (the port settings) or Alt+Tab lets it go. A controller works at the same time.", {});
         } else if (tab_ == 3) {
             pc();
             Explain("About these folders", "Point at a setting to see what it does. The launcher remembers the game folder for every profile.", {});
@@ -2633,6 +2640,173 @@ private:
         group("Guns and gadgets", guns);
         group("D-pad", dpad);
         group("Menus", menus);
+    }
+    // ---- The Keyboard tab: Deadpool's actions on the keyboard and mouse (runtime_pad.c key.<input> lines;
+    // its bind_defaults has the same defaults). A line is written only for an action that differs from them.
+    struct KeyAction { const char* input; const char* action; const char* hint; const char* normal; };
+    static constexpr int kKeySlots = 3;
+    static constexpr KeyAction kKeyActions[] = {
+        {"move_up", "Move forward", "", "W"},
+        {"move_down", "Move back", "", "S"},
+        {"move_left", "Move left", "", "A"},
+        {"move_right", "Move right", "", "D"},
+        {"cross", "Jump", "Also OK in menus.", "Space,Return"},
+        {"r3", "Swap gun side", "Puts the camera over the other shoulder.", "C"},
+        {"square", "Light attack", "A quick melee strike.", "Mouse Left"},
+        {"triangle", "Heavy attack", "A slower, harder melee strike.", "Mouse Right"},
+        {"circle", "Counter / evade", "Teleports out of the way, or counters an attack. Also Back in menus.", "Left Shift,Backspace"},
+        {"l2", "Target lock / fine aim", "Locks onto an enemy, or aims closely.", "Q,Mouse 4"},
+        {"r2", "Fire gun", "Fires the ranged weapon.", "F,Mouse 5"},
+        {"l1", "Reload / interact / momentum", "Reloads, uses what's in front of you, or a momentum attack.", "E,R"},
+        {"r1", "Throw gadget", "Throws the gadget you have.", "G"},
+        {"up", "Look at", "Looks at something when the game asks you to.", "T,Up"},
+        {"down", "Switch gadget", "The next gadget.", "3,Down"},
+        {"left", "Switch melee weapon", "The next melee weapon.", "1,Left,Wheel Down"},
+        {"right", "Switch ranged weapon", "The next gun.", "2,Right,Wheel Up"},
+        {"touchpad", "Weapons and upgrades", "Weapon select and the upgrade menu.", "Tab"},
+        {"options", "Pause", "The pause menu.", "Escape"},
+        {"look_up", "Camera up", "Keys for the camera, if you want them; the mouse turns it anyway.", ""},
+        {"look_down", "Camera down", "", ""},
+        {"look_left", "Camera left", "", ""},
+        {"look_right", "Camera right", "", ""},
+    };
+    static constexpr const char* kSensNames[] = {"25%", "50%", "75%", "100%", "125%", "150%", "200%", "250%", "300%"};
+    static constexpr int kSensValues[] = {25, 50, 75, 100, 125, 150, 200, 250, 300}, kSensNormal = 3;
+    std::vector<std::string> keys_[std::size(kKeyActions)];
+    bool keyboard_mouse_ = true, invert_y_ = false;
+    int sens_ = kSensNormal, listen_ = -1, listen_slot_ = 0;
+    uint64_t listen_until_ = 0;
+    static std::vector<std::string> SplitKeys(const std::string& text) {
+        std::vector<std::string> out;
+        size_t at = 0;
+        while (at <= text.size()) {
+            const size_t end = std::min(text.find(',', at), text.size());
+            const std::string name = Trim(text.substr(at, end - at));
+            if (!name.empty() && out.size() < size_t(kKeySlots)) out.push_back(name);
+            at = end + 1;
+        }
+        return out;
+    }
+    static std::string JoinKeys(const std::vector<std::string>& keys) {
+        std::string out;
+        for (const auto& k : keys) out += (out.empty() ? "" : ",") + k;
+        return out;
+    }
+    bool HasPortLine(const std::string& key) const { return ("\n" + LoadText(PortFile(places_.data))).find("\n" + key + "=") != std::string::npos; }
+    void RemovePortLine(const std::string& key) {
+        const std::string path = PortFile(places_.data), all = LoadText(path), find = key + "=";
+        std::string out;
+        for (size_t at = 0; at < all.size();) {
+            size_t end = all.find('\n', at);
+            end = end == std::string::npos ? all.size() : end + 1;
+            if (all.compare(at, find.size(), find)) out += all.substr(at, end - at);
+            at = end;
+        }
+        SDL_SaveFile(path.c_str(), out.data(), out.size());
+    }
+    void LoadKeys() {
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) {
+            const std::string key = std::string("key.") + kKeyActions[i].input;
+            keys_[i] = SplitKeys(HasPortLine(key) ? PortValue(places_.data, key) : kKeyActions[i].normal);
+        }
+        keyboard_mouse_ = PortValue(places_.data, "keyboard_mouse") != "0";
+        invert_y_ = PortValue(places_.data, "mouse_invert_y") == "1";
+        const std::string sens = PortValue(places_.data, "mouse_sensitivity");
+        sens_ = kSensNormal;
+        if (!sens.empty()) {
+            const int v = std::atoi(sens.c_str());
+            for (int i = 0; i < Count(kSensNames); ++i) if (std::abs(kSensValues[i] - v) < std::abs(kSensValues[sens_] - v)) sens_ = i;
+        }
+    }
+    void SaveKey(size_t i) {
+        const std::string key = std::string("key.") + kKeyActions[i].input;
+        if (keys_[i] == SplitKeys(kKeyActions[i].normal)) RemovePortLine(key);
+        else SetPortValue(places_.data, key, JoinKeys(keys_[i]));
+    }
+    void ResetKeys() {
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) { keys_[i] = SplitKeys(kKeyActions[i].normal); RemovePortLine(std::string("key.") + kKeyActions[i].input); }
+        keyboard_mouse_ = true; invert_y_ = false; sens_ = kSensNormal; listen_ = -1;
+        for (const char* k : {"keyboard_mouse", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
+    }
+    // The key or mouse button pressed while a box listens (main loop, before ImGui sees it): true takes the event.
+public:
+    bool CaptureKey(const SDL_Event& e) {
+        if (listen_ < 0) return false;
+        std::string name;
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) name = SDL_GetScancodeName(e.key.scancode);
+        else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            const int b = e.button.button;
+            name = b == SDL_BUTTON_LEFT ? "Mouse Left" : b == SDL_BUTTON_RIGHT ? "Mouse Right" : b == SDL_BUTTON_MIDDLE ? "Mouse Middle"
+                 : b == SDL_BUTTON_X1 ? "Mouse 4" : b == SDL_BUTTON_X2 ? "Mouse 5" : "";
+        } else if (e.type == SDL_EVENT_MOUSE_WHEEL && e.wheel.y != 0) {
+            name = (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y) > 0 ? "Wheel Up" : "Wheel Down";
+        } else {
+            return e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP || e.type == SDL_EVENT_TEXT_INPUT;
+        }
+        if (name.empty()) return true;
+        const size_t at = size_t(listen_);
+        // The key leaves any other action that had it.
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) {
+            if (i == at) continue;
+            auto& k = keys_[i];
+            if (std::find(k.begin(), k.end(), name) == k.end()) continue;
+            k.erase(std::remove(k.begin(), k.end(), name), k.end());
+            SaveKey(i);
+            Report(name + " moved from " + kKeyActions[i].action + " to " + kKeyActions[at].action + ".", Tone::Plain);
+        }
+        auto& k = keys_[at];
+        k.erase(std::remove(k.begin(), k.end(), name), k.end());
+        if (listen_slot_ < int(k.size())) k[size_t(listen_slot_)] = name;
+        else k.push_back(name);
+        SaveKey(at);
+        listen_ = -1;
+        return true;
+    }
+private:
+    void KeyboardTab() {
+        Head("Keyboard and mouse");
+        if (SwitchRow("Keyboard and mouse", "Off: controller only.", &keyboard_mouse_, true)) {
+            if (keyboard_mouse_) RemovePortLine("keyboard_mouse"); else SetPortValue(places_.data, "keyboard_mouse", "0");
+        }
+        if (SliderRow("Mouse sensitivity", "How fast the mouse turns the camera.", &sens_, kSensNames, Count(kSensNames), kSensNormal)) {
+            if (sens_ == kSensNormal) RemovePortLine("mouse_sensitivity"); else SetPortValue(places_.data, "mouse_sensitivity", std::to_string(kSensValues[sens_]));
+        }
+        if (SwitchRow("Invert mouse Y", "Moving the mouse up looks down.", &invert_y_)) {
+            if (invert_y_) SetPortValue(places_.data, "mouse_invert_y", "1"); else RemovePortLine("mouse_invert_y");
+        }
+        if (listen_ >= 0 && SDL_GetTicks() > listen_until_) listen_ = -1;  // nothing pressed: it stops listening
+        const auto group = [&](const char* head, size_t from, size_t to) {
+            Head(head);
+            for (size_t i = from; i < to; ++i) {
+                const KeyAction& a = kKeyActions[i];
+                const bool changed = keys_[i] != SplitKeys(a.normal);
+                Row(a.action, a.hint, changed, kControlW, kControlH - 8, [&](float x, float y) {
+                    const float gap = 7, w = (kControlW - gap * (kKeySlots - 1)) / kKeySlots, h = kControlH - 8;
+                    for (int slot = 0; slot < kKeySlots; ++slot) {
+                        const float bx = x + float(slot) * (w + gap);
+                        const bool listening = listen_ == int(i) && listen_slot_ == std::min(slot, int(keys_[i].size()));
+                        const bool has = slot < int(keys_[i].size());
+                        if (!has && slot > int(keys_[i].size())) continue;  // one empty box after the keys
+                        ImGui::PushID(slot);
+                        const bool pressed = Hit("##key", bx, y, w, h, 8);
+                        const bool clear = hot_ && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && listen_ < 0;
+                        ImGui::PopID();
+                        Box(bx, y, w, h, listening ? T().accent : T().panel, listening ? T().accent : T().border, 8);
+                        Hover(bx, y, w, h, 8);
+                        const std::string text = listening ? "Press a key" : has ? keys_[i][size_t(slot)] : "+";
+                        TextCentre(bx, y, w, h, text, listening ? T().on_accent : has ? T().text : T().dim, SemiBold, TextW(text, SemiBold, 13) > w - 12 ? 11.5f : 13);
+                        if (pressed && listen_ < 0) { listen_ = int(i); listen_slot_ = slot; listen_until_ = SDL_GetTicks() + 6000; }
+                        if (clear && has) { keys_[i].erase(keys_[i].begin() + slot); SaveKey(i); }
+                    }
+                });
+            }
+        };
+        group("Moving", 0, 6);
+        group("Fighting", 6, 9);
+        group("Guns and gadgets", 9, 13);
+        group("Look and switch", 13, 17);
+        group("Menus", 17, 19);
+        group("Camera keys", 19, std::size(kKeyActions));
     }
     void ControllerRow() {
         std::vector<std::string> labels = {"Automatic"}, guids = {""};
@@ -3279,6 +3453,7 @@ int main(int, char**) {
     while (!quit) {
         SDL_Event event;
         const auto handle = [&] {
+            if (launcher.CaptureKey(event)) { redraw = 3; return; }  // a Keyboard box listening for its key
             ImGui_ImplSDL3_ProcessEvent(&event);
             redraw = 3;  // hover, focus and menus settle over a few frames
             if (event.type == SDL_EVENT_QUIT) quit = true;

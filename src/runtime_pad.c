@@ -25,6 +25,7 @@
 #include <string.h>
 #include <pthread.h>
 #include <time.h>
+#include <math.h>
 #include <SDL3/SDL.h>
 #include <sys/stat.h>
 #ifdef _WIN32
@@ -420,7 +421,11 @@ static SDL_Gamepad *current_gamepad(void) {
  * (right). Gamepad names as SDL's: a b x y back start leftstick rightstick leftshoulder
  * rightshoulder dpup dpdown dpleft dpright touchpad misc1 paddle1-4, plus lefttrigger and
  * righttrigger. The keyboard works next to a gamepad (the Steam Deck always has one): its buttons
- * add to the gamepad's, a held move/look key moves the stick all the way. */
+ * add to the gamepad's, a held move/look key moves the stick all the way.
+ * deadpool-port: key names also take the mouse: Mouse Left, Mouse Right, Mouse Middle, Mouse 4,
+ * Mouse 5, Wheel Up, Wheel Down (a wheel notch is a short press). The mouse's movement is the right
+ * stick while the game window holds it. keyboard_mouse=0 turns keyboard and mouse off,
+ * mouse_sensitivity=<percent> (100) and mouse_invert_y=1 shape the look. */
 enum {
     IN_CROSS, IN_CIRCLE, IN_SQUARE, IN_TRIANGLE, IN_L1, IN_R1, IN_L2, IN_R2, IN_L3, IN_R3,
     IN_OPTIONS, IN_TOUCHPAD, IN_TOUCHPAD_RIGHT, IN_UP, IN_DOWN, IN_LEFT, IN_RIGHT,
@@ -438,21 +443,34 @@ static const uint32_t input_buttons[IN_COUNT]={
 };
 #define MAX_BIND 4
 enum { PAD_LEFT_TRIGGER=SDL_GAMEPAD_BUTTON_COUNT, PAD_RIGHT_TRIGGER }; /* triggers as buttons */
-typedef struct { int key_count, pad_count; SDL_Scancode keys[MAX_BIND]; int pad[MAX_BIND]; } Binding;
+/* Mouse inputs, stored with the keys' scancodes. */
+enum { KEY_MOUSE_LEFT=SDL_SCANCODE_COUNT, KEY_MOUSE_RIGHT, KEY_MOUSE_MIDDLE, KEY_MOUSE_4, KEY_MOUSE_5,
+       KEY_WHEEL_UP, KEY_WHEEL_DOWN, KEY_END };
+static const char *const mouse_names[KEY_END-KEY_MOUSE_LEFT]={
+    "Mouse Left","Mouse Right","Mouse Middle","Mouse 4","Mouse 5","Wheel Up","Wheel Down",
+};
+typedef struct { int key_count, pad_count; int keys[MAX_BIND]; int pad[MAX_BIND]; } Binding;
 static Binding bindings[IN_COUNT];
 static int bindings_ready;
+static int keyboard_mouse_setting=1, mouse_sensitivity=100, mouse_invert_y;
 
 static void bind_defaults(void) {
-    static const struct { int input; SDL_Scancode key; } keys[]={
-        {IN_CROSS,SDL_SCANCODE_SPACE}, {IN_CIRCLE,SDL_SCANCODE_LSHIFT}, {IN_SQUARE,SDL_SCANCODE_E},
-        {IN_TRIANGLE,SDL_SCANCODE_Q}, {IN_L1,SDL_SCANCODE_1}, {IN_R1,SDL_SCANCODE_3},
-        {IN_L2,SDL_SCANCODE_R}, {IN_R2,SDL_SCANCODE_F}, {IN_L3,SDL_SCANCODE_Z}, {IN_R3,SDL_SCANCODE_C},
-        {IN_OPTIONS,SDL_SCANCODE_RETURN}, {IN_TOUCHPAD,SDL_SCANCODE_TAB},
-        {IN_TOUCHPAD_RIGHT,SDL_SCANCODE_BACKSPACE},
-        {IN_UP,SDL_SCANCODE_I}, {IN_DOWN,SDL_SCANCODE_K}, {IN_LEFT,SDL_SCANCODE_J}, {IN_RIGHT,SDL_SCANCODE_L},
+    /* deadpool-port: Deadpool's actions (the launcher's Keyboard tab shows the same defaults). The
+     * mouse turns the camera; menus take Return / Backspace and the arrows too. */
+    static const struct { int input; int key; } keys[]={
+        {IN_CROSS,SDL_SCANCODE_SPACE}, {IN_CROSS,SDL_SCANCODE_RETURN},
+        {IN_CIRCLE,SDL_SCANCODE_LSHIFT}, {IN_CIRCLE,SDL_SCANCODE_BACKSPACE},
+        {IN_SQUARE,KEY_MOUSE_LEFT}, {IN_TRIANGLE,KEY_MOUSE_RIGHT},
+        {IN_L1,SDL_SCANCODE_E}, {IN_L1,SDL_SCANCODE_R}, {IN_R1,SDL_SCANCODE_G},
+        {IN_L2,SDL_SCANCODE_Q}, {IN_L2,KEY_MOUSE_4}, {IN_R2,SDL_SCANCODE_F}, {IN_R2,KEY_MOUSE_5},
+        {IN_R3,SDL_SCANCODE_C},
+        {IN_OPTIONS,SDL_SCANCODE_ESCAPE}, {IN_TOUCHPAD,SDL_SCANCODE_TAB},
+        {IN_UP,SDL_SCANCODE_T}, {IN_UP,SDL_SCANCODE_UP},
+        {IN_DOWN,SDL_SCANCODE_3}, {IN_DOWN,SDL_SCANCODE_DOWN},
+        {IN_LEFT,SDL_SCANCODE_1}, {IN_LEFT,SDL_SCANCODE_LEFT}, {IN_LEFT,KEY_WHEEL_DOWN},
+        {IN_RIGHT,SDL_SCANCODE_2}, {IN_RIGHT,SDL_SCANCODE_RIGHT}, {IN_RIGHT,KEY_WHEEL_UP},
         {IN_MOVE_UP,SDL_SCANCODE_W}, {IN_MOVE_DOWN,SDL_SCANCODE_S}, {IN_MOVE_LEFT,SDL_SCANCODE_A},
-        {IN_MOVE_RIGHT,SDL_SCANCODE_D}, {IN_LOOK_UP,SDL_SCANCODE_UP}, {IN_LOOK_DOWN,SDL_SCANCODE_DOWN},
-        {IN_LOOK_LEFT,SDL_SCANCODE_LEFT}, {IN_LOOK_RIGHT,SDL_SCANCODE_RIGHT},
+        {IN_MOVE_RIGHT,SDL_SCANCODE_D},
     };
     static const struct { int input, button; } pads[]={
         {IN_CROSS,SDL_GAMEPAD_BUTTON_SOUTH}, {IN_CIRCLE,SDL_GAMEPAD_BUTTON_EAST},
@@ -488,6 +506,11 @@ static void load_bindings(void) {
     if (!f) return;
     char line[512];
     while (fgets(line,sizeof line,f)) {
+        if (!strncmp(line,"keyboard_mouse=",15)) { keyboard_mouse_setting=atoi(line+15)!=0; continue; }
+        if (!strncmp(line,"mouse_sensitivity=",18)) {
+            const int v=atoi(line+18); if (v>=5 && v<=1000) mouse_sensitivity=v; continue;
+        }
+        if (!strncmp(line,"mouse_invert_y=",15)) { mouse_invert_y=atoi(line+15)!=0; continue; }
         const int keyboard=!strncmp(line,"key.",4), pad=!strncmp(line,"pad.",4);
         char *eq=strchr(line,'=');
         if ((!keyboard && !pad) || !eq) continue;
@@ -502,7 +525,8 @@ static void load_bindings(void) {
             for (char *end=name+strlen(name); end>name && end[-1]==' ';) *--end=0;
             if (!*name) continue;
             if (keyboard) {
-                const SDL_Scancode s=SDL_GetScancodeFromName(name);
+                int s=SDL_GetScancodeFromName(name);
+                for (int m=0;m<KEY_END-KEY_MOUSE_LEFT;++m) if (!SDL_strcasecmp(name,mouse_names[m])) s=KEY_MOUSE_LEFT+m;
                 if (s==SDL_SCANCODE_UNKNOWN) printf("Runtime: controls: unknown key \"%s\" for %s\n",name,line+4);
                 else if (b->key_count<MAX_BIND) b->keys[b->key_count++]=s;
             } else {
@@ -514,9 +538,49 @@ static void load_bindings(void) {
     }
     fclose(f);
 }
+/* The mouse's buttons (while the game holds the mouse) and the wheel's notches as short presses. */
+static SDL_MouseButtonFlags mouse_buttons;
+static int wheel_pending[2], wheel_down[2]; /* [0] up, [1] down */
+static uint64_t wheel_until[2];
+static void sample_mouse_buttons(void) {
+    mouse_buttons=bbgpu_mouse_captured() ? SDL_GetMouseState(NULL,NULL) : 0;
+    const int notches=bbgpu_mouse_take_wheel();
+    if (notches>0) wheel_pending[0]=SDL_min(4,wheel_pending[0]+notches);
+    if (notches<0) wheel_pending[1]=SDL_min(4,wheel_pending[1]-notches);
+    const uint64_t now=now_us();
+    for (int i=0;i<2;++i) {
+        if (now<wheel_until[i]) continue;
+        if (wheel_down[i]) { wheel_down[i]=0; wheel_until[i]=now+40000; }          /* released 40 ms */
+        else if (wheel_pending[i]>0) { --wheel_pending[i]; wheel_down[i]=1; wheel_until[i]=now+60000; } /* held 60 ms */
+    }
+}
+static int mouse_input_down(int c) {
+    static const int buttons[]={SDL_BUTTON_LEFT,SDL_BUTTON_RIGHT,SDL_BUTTON_MIDDLE,SDL_BUTTON_X1,SDL_BUTTON_X2};
+    if (c==KEY_WHEEL_UP) return wheel_down[0];
+    if (c==KEY_WHEEL_DOWN) return wheel_down[1];
+    return (mouse_buttons & SDL_BUTTON_MASK(buttons[c-KEY_MOUSE_LEFT]))!=0;
+}
 static int key_down(const bool *k, int input) {
-    for (int i=0;i<bindings[input].key_count;++i) if (k[bindings[input].keys[i]]) return 1;
+    for (int i=0;i<bindings[input].key_count;++i) {
+        const int c=bindings[input].keys[i];
+        if (c<SDL_SCANCODE_COUNT ? k[c] : mouse_input_down(c)) return 1;
+    }
     return 0;
+}
+/* The mouse as the right stick: its speed over the last 20 ms, scaled by mouse_sensitivity
+ * (100: 1600 px/s is a full push), with any movement starting past the game's own dead zone. */
+static void apply_mouse_look(PadData *d) {
+    float vx=0, vy=0;
+    bbgpu_mouse_velocity(0.020,&vx,&vy);
+    if (vx==0 && vy==0) return;
+    if (mouse_invert_y) vy=-vy;
+    const float k=(float)mouse_sensitivity/100.0f/1600.0f, dead=0.22f;
+    const float sx=vx*k, sy=vy*k, mag=sqrtf(sx*sx+sy*sy);
+    if (mag<1e-4f) return;
+    const float out=dead+(1.0f-dead)*SDL_min(mag,1.0f);
+    const float ox=sx/mag*out, oy=sy/mag*out;
+    d->right_x=(uint8_t)SDL_clamp(128.0f+ox*127.0f,0.0f,255.0f);
+    d->right_y=(uint8_t)SDL_clamp(128.0f+oy*127.0f,0.0f,255.0f);
 }
 /* The bound gamepad buttons' state; triggers as their analog value. */
 static int pad_value(SDL_Gamepad *g, int input) {
@@ -536,6 +600,8 @@ static uint8_t key_axis(uint8_t value, int negative, int positive) {
     return negative || positive ? (uint8_t)(128-(negative ? 128 : 0)+(positive ? 127 : 0)) : value;
 }
 static void apply_keyboard(PadData *d, const bool *k) {
+    sample_mouse_buttons();
+    apply_mouse_look(d);
     for (int i=IN_CROSS;i<=IN_RIGHT;++i)
         if (i!=IN_TOUCHPAD && i!=IN_TOUCHPAD_RIGHT && key_down(k,i)) d->buttons|=input_buttons[i];
     if (key_down(k,IN_TOUCHPAD)) touch_click(d,0);
@@ -591,17 +657,21 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
     }
     if (k) apply_keyboard(d,k);
 }
-/* deadpool-port: the keyboard drives the game only with BB_KEYBOARD=1, until its bindings follow
- * Deadpool's official PC controls (they are still the earlier port's). */
+/* deadpool-port: keyboard and mouse are on unless keyboard_mouse=0 (bbport.ini); BB_KEYBOARD=0/1
+ * overrides it. */
 static int keyboard_enabled(void) {
     static int on=-1;
     if (on<0) {
+        if (!bindings_ready) { load_bindings(); bindings_ready=1; }
         const char *e=getenv("BB_KEYBOARD");
-        on=e && e[0]=='1';
-        printf("Runtime: keyboard input %s\n",on ? "on (BB_KEYBOARD=1)" : "off (controller only; BB_KEYBOARD=1 turns it on)");
+        on=e && e[0] ? e[0]=='1' : keyboard_mouse_setting;
+        printf("Runtime: keyboard and mouse %s (mouse sensitivity %d%%%s)\n",on ? "on" : "off",mouse_sensitivity,
+               mouse_invert_y ? ", inverted" : "");
     }
     return on;
 }
+/* For the window: hold the mouse (relative mode) while playing with keyboard and mouse. */
+int runtime_mouse_wanted(void) { return keyboard_enabled(); }
 static void sample_host(PadData *d) {
     SDL_Gamepad *g=current_gamepad();
     sample_host_from(d,g,keyboard_enabled(),&cals[0]);
