@@ -63,7 +63,7 @@ static ABI uint32_t hook(void *self, void *viewport, int32_t controller, uint64_
         /* Pixels per second over 1600 is a full push (100%); as a distance this frame. */
         const float dt=delta_time>0.001f ? delta_time : 0.001f, k=scale/1600.0f/dt;
         pending_x=dx*k;
-        pending_y=(invert ? dy : -dy)*k;
+        pending_y=(invert ? -dy : dy)*k; /* the game's RightY: positive looks down (tested) */
         if ((dx!=0 || dy!=0) && sent++==0) printf("Mouse look: the mouse sent as the right stick's axes (names %u, %u)\n",right_x,right_y);
     }
     if (right_x && key==right_x) { seen_x=1; delta+=pending_x; pending_x=0; }
