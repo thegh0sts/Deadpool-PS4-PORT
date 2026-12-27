@@ -238,8 +238,10 @@ candidates, pitch words beside them (stick down) and pointer paths from the Game
 (the InputAxis this) up to 3 steps.
 Found (two F10 runs): the camera follows the int rotation (pitch, yaw, roll) at +0x1b8 of an object
 whose vtable is image+0x1ff9dd0 (pointer paths [[[vc+0x2e0]+0x358]+0x2e0]+0x1bc and others, all
-ending [X+0x2e0]). runtime_mouse.c now looks for that object in a thread whenever it isn't known
-(two steps from the viewport client first, the whole heap every 30 s at most) and the mouse adds to
+ending [X+0x2e0]). runtime_mouse.c now looks for such objects in a thread whenever none is confirmed
+(two steps from the viewport client first, the whole heap every 30 s at most); the main menu's
+outlives a level load, so the one in use is the one whose yaw follows the mouse sent as the stick;
+a map package opening (runtime_fps_note_open) starts over and the mouse adds to
 its yaw/pitch directly: 27 units (0.15 degree) a pixel at 100%, pitch within +-14000. While it isn't
 found, the mouse goes in as the right stick's axes as before. One run reported the frame rate under
 20 after a scan: not understood yet (the scan's 3.3 GB copy? the 64 test writes?).

@@ -69,13 +69,28 @@ static int plausible(uintptr_t object) {
     if (!safe_read(r,object+ROTATION,12)) return 0;
     return r[2]==0 && r[0]>=-20000 && r[0]<=20000;
 }
+/* The objects like it: an earlier one (the main menu's) can outlive a level load, so the one in use
+ * is told apart by watching: while unconfirmed the mouse goes in as the right stick, and the object
+ * whose yaw follows it is the one. A map loading (runtime_fps.c) starts over. */
+enum { MAX_CANDS=8 };
+static pthread_mutex_t cand_lock=PTHREAD_MUTEX_INITIALIZER;
+static uintptr_t cands[MAX_CANDS];
+static int32_t cand_yaw[MAX_CANDS];
+static int cand_count;
+static volatile int generation; /* bumped by a map load */
+
+static int add_found(uintptr_t *found, int count, uintptr_t object) {
+    for (int i=0;i<count;++i) if (found[i]==object) return count;
+    if (count<MAX_CANDS) found[count++]=object;
+    return count;
+}
 /* Cheap first: the scan's pointer paths all ended [X + 0x2e0] -> the object, X two steps from the
- * viewport client (the InputAxis this): those 64K pointers are tried before the whole heap. */
-static uintptr_t via_viewport_client(void) {
+ * viewport client (the InputAxis this). */
+static int via_viewport_client(uintptr_t *found, int count) {
     const uintptr_t vc=(uintptr_t)viewport_client;
     enum { SPAN=0x800, LAST=0x2e0 };
     static uintptr_t l0[SPAN/8], l1[SPAN/8];
-    if (!vc || !safe_read(l0,vc,SPAN)) return 0;
+    if (!vc || !safe_read(l0,vc,SPAN)) return count;
     for (unsigned a=0;a<SPAN/8;++a) {
         const uintptr_t p1=l0[a];
         if (!p1 || (p1&7) || !safe_read(l1,p1,SPAN)) continue;
@@ -83,25 +98,12 @@ static uintptr_t via_viewport_client(void) {
             const uintptr_t p2=l1[b];
             uintptr_t object;
             if (!p2 || (p2&7) || !safe_read(&object,p2+LAST,8) || !object || (object&7)) continue;
-            if (plausible(object)) return object;
+            if (plausible(object)) count=add_found(found,count,object);
         }
     }
-    return 0;
+    return count;
 }
-static void *look_for_controller(void *arg) {
-    (void)arg;
-    static uint64_t last_full;
-    const uintptr_t quick=via_viewport_client();
-    if (quick) {
-        controller=quick;
-        printf("Mouse look: the camera's rotation at %#llx: the mouse turns it directly\n",(unsigned long long)(quick+ROTATION));
-        fflush(stdout);
-        looking=0;
-        return NULL;
-    }
-    /* The whole heap (about 3 GB): every 30 s at most. */
-    if (last_full && now_us()-last_full<30000000) { looking=0; return NULL; }
-    last_full=now_us();
+static int whole_heap(uintptr_t *found, int count) {
     enum { MAX_RANGES=4096, CHUNK=1<<16 };
     static uintptr_t starts[MAX_RANGES], ends[MAX_RANGES];
     static uint64_t chunk[CHUNK/8];
@@ -110,24 +112,48 @@ static void *look_for_controller(void *arg) {
     if (n>MAX_RANGES) n=MAX_RANGES;
     size_t more=runtime_memory_cpu_ranges(starts+n,ends+n,MAX_RANGES-n,1);
     n+=more<MAX_RANGES-n ? more : MAX_RANGES-n;
-    uintptr_t found[8]; int count=0;
-    for (size_t r=0;r<n && count<8;++r)
-        for (uintptr_t at=starts[r];at<ends[r] && count<8;at+=CHUNK) {
+    for (size_t r=0;r<n;++r)
+        for (uintptr_t at=starts[r];at<ends[r];at+=CHUNK) {
             const size_t m=ends[r]-at<CHUNK ? ends[r]-at : CHUNK;
             if (!safe_read(chunk,at,m)) continue;
             for (size_t q=0;q<m/8;++q)
-                if (chunk[q]==want && plausible(at+q*8) && count<8) found[count++]=at+q*8;
+                if (chunk[q]==want && plausible(at+q*8)) count=add_found(found,count,at+q*8);
         }
-    static int reported;
-    if (count==1) {
-        controller=found[0];
-        printf("Mouse look: the camera's rotation at %#llx: the mouse turns it directly\n",(unsigned long long)(found[0]+ROTATION));
-    } else if (reported++<5) {
-        printf("Mouse look: %d objects like the player's controller found; the mouse stays the right stick for now\n",count);
+    return count;
+}
+static void *look_for_controller(void *arg) {
+    (void)arg;
+    static uint64_t last_full;
+    const int gen=generation;
+    uintptr_t found[MAX_CANDS];
+    int count=via_viewport_client(found,0);
+    if (!count && (!last_full || now_us()-last_full>30000000)) { /* the whole heap: every 30 s at most */
+        last_full=now_us();
+        count=whole_heap(found,count);
     }
+    pthread_mutex_lock(&cand_lock);
+    if (gen==generation) {
+        for (int i=0;i<count;++i) {
+            int known=0;
+            for (int j=0;j<cand_count;++j) if (cands[j]==found[i]) known=1;
+            if (!known && cand_count<MAX_CANDS) { cands[cand_count]=found[i]; safe_read(&cand_yaw[cand_count],found[i]+ROTATION+4,4); ++cand_count; }
+        }
+    }
+    const int total=cand_count;
+    pthread_mutex_unlock(&cand_lock);
+    static int reported;
+    if (count && reported++<8) printf("Mouse look: %d object(s) like the player's controller; the one that follows the mouse is taken\n",total);
     fflush(stdout);
     looking=0;
     return NULL;
+}
+void runtime_mouse_level_changed(void) {
+    runtime_camscan_forget();
+    pthread_mutex_lock(&cand_lock);
+    ++generation;
+    cand_count=0;
+    controller=0;
+    pthread_mutex_unlock(&cand_lock);
 }
 /* Called each frame: the camera's yaw (pitch before it), or 0 while it is looked for. */
 static uintptr_t camera_yaw(void) {
@@ -143,6 +169,25 @@ static uintptr_t camera_yaw(void) {
         if (pthread_create(&t,NULL,look_for_controller,NULL)) looking=0; else pthread_detach(t);
     }
     return 0;
+}
+/* While unconfirmed, each frame: the candidates' yaws against the mouse sent as the stick (sign of the
+ * frames before). The one alone that moved with it is the camera's. */
+static void confirm(int sign) {
+    pthread_mutex_lock(&cand_lock);
+    int moved=-1, others=0;
+    for (int i=0;i<cand_count;++i) {
+        int32_t y;
+        if (!safe_read(&y,cands[i]+ROTATION+4,4)) continue;
+        const int32_t d=y-cand_yaw[i];
+        cand_yaw[i]=y;
+        if (sign && d!=0 && (d>0)==(sign>0) && d>-8000 && d<8000) { if (moved<0) moved=i; else others=1; }
+    }
+    if (moved>=0 && !others && plausible(cands[moved])) {
+        controller=cands[moved];
+        printf("Mouse look: the camera's rotation at %#llx follows the mouse: it is turned directly now\n",(unsigned long long)(cands[moved]+ROTATION));
+        fflush(stdout);
+    }
+    pthread_mutex_unlock(&cand_lock);
 }
 
 static float pending_x, pending_y; /* this frame's mouse, in stick units */
@@ -188,6 +233,9 @@ static ABI uint32_t hook(void *self, void *viewport, int32_t controller, uint64_
         bbgpu_mouse_take_delta(&dx,&dy);
         /* Pixels per second over 1600 is a full push (100%); as a distance this frame. */
         const float dt=delta_time>0.001f ? delta_time : 0.001f, k=scale/1600.0f/dt;
+        static int last_sign;
+        if (!controller) confirm(last_sign); /* the frames before sent last_sign as the stick */
+        last_sign=dx>0 ? 1 : dx<0 ? -1 : 0;
         pending_x=dx*k;
         pending_y=(invert ? -dy : dy)*k; /* the game's RightY: positive looks down (tested) */
         if ((dx!=0 || dy!=0) && sent++==0) printf("Mouse look: the mouse sent as the right stick's axes (names %u, %u)\n",right_x,right_y);

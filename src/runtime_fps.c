@@ -121,9 +121,11 @@ static int map_name(const char *guest, char *out, size_t size) {
 }
 
 void runtime_fps_note_open(const char *guest) {
-    if (!guest || !init() || !site) return;
+    if (!guest) return;
     char name[256];
     if (!map_name(guest,name,sizeof(name))) return;
+    runtime_mouse_level_changed(); /* deadpool-port: mouse look finds the camera again */
+    if (!init() || !site) return;
     /* The menu: UI_FrontEnd_m, UI_FrontEnd_xtra_m and its backdrops UI_Apartment_ART_m,
      * UI_Centerpiec_ART_m. Other UI_ maps (UI_Death_m, UI_Challenge*_m) are streamed in during
      * play and change nothing. */
