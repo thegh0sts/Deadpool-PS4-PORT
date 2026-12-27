@@ -25,7 +25,11 @@ static int safe_read(void *to, uintptr_t from, size_t n);
  * kind is searched. */
 enum { K_INT, K_FLOAT, K_INT64, K_DOUBLE };
 static uintptr_t *found;
+static uint32_t *last;       /* each one's raw value at the last search (int and float: for "changed by") */
 static size_t found_count;
+static unsigned char *snapshot; /* "Snapshot": the whole heap as it was, for a first "changed by" */
+static size_t snapshot_size;
+static int32_t delta;
 static volatile int busy, searched;
 static int32_t want;
 static int matches(uintptr_t at, int kind) {
@@ -38,7 +42,26 @@ static int matches(uintptr_t at, int kind) {
     double v; memcpy(&v,b,8); return v==(double)want;
 }
 static const char *const kind_names[]={"int","float","int64","double"};
-static int next_step;
+static int next_step; /* 0 new, 1 next, 2 snapshot, 3 changed by */
+static uintptr_t starts[MAX_RANGES], ends[MAX_RANGES];
+static size_t range_count;
+static void list_ranges(void) {
+    size_t n=runtime_memory_cpu_ranges(starts,ends,MAX_RANGES,0);
+    if (n>MAX_RANGES) n=MAX_RANGES;
+    size_t more=runtime_memory_cpu_ranges(starts+n,ends+n,MAX_RANGES-n,1);
+    n+=more<MAX_RANGES-n ? more : MAX_RANGES-n;
+    uint64_t image_size=0;
+    const uintptr_t image=runtime_probe_image(&image_size);
+    if (image && n<MAX_RANGES) { starts[n]=image; ends[n]=image+image_size; ++n; }
+    range_count=n;
+}
+/* raw went from before to now by delta, as an int or as a float. */
+static int moved_by(uint32_t before, uint32_t now, int kind) {
+    if (kind==K_INT) return (int32_t)(now-before)==delta;
+    float a, b; memcpy(&a,&before,4); memcpy(&b,&now,4);
+    const float d=b-a;
+    return a==a && b==b && d>(float)delta-0.01f && d<(float)delta+0.01f;
+}
 
 static int safe_read(void *to, uintptr_t from, size_t n) {
 #ifdef _WIN32
@@ -97,16 +120,9 @@ static void describe(uintptr_t tagged) {
 
 static void *first_search(void *arg) {
     (void)arg;
-    static uintptr_t starts[MAX_RANGES], ends[MAX_RANGES];
     static unsigned char chunk[CHUNK];
-    size_t n=runtime_memory_cpu_ranges(starts,ends,MAX_RANGES,0);
-    if (n>MAX_RANGES) n=MAX_RANGES;
-    size_t more=runtime_memory_cpu_ranges(starts+n,ends+n,MAX_RANGES-n,1);
-    n+=more<MAX_RANGES-n ? more : MAX_RANGES-n;
-    /* The image's data too: globals (a profile or save object can be one). */
-    uint64_t image_size=0;
-    const uintptr_t image=runtime_probe_image(&image_size);
-    if (image && n<MAX_RANGES) { starts[n]=image; ends[n]=image+image_size; ++n; }
+    list_ranges(); /* the heap and the image's data (globals: a profile or save object can be one) */
+    const size_t n=range_count;
     const float wf=(float)want; const int64_t wl=want; const double wd=want;
     found_count=0;
     size_t kinds[4]={0};
@@ -123,7 +139,7 @@ static void *first_search(void *arg) {
                     int64_t l; double d; memcpy(&l,chunk+q,8); memcpy(&d,chunk+q,8);
                     if (l==wl && want!=0) kind=K_INT64; else if (d==wd) kind=K_DOUBLE;
                 }
-                if (kind>=0) { found[found_count++]=(at+q)|(uintptr_t)kind; ++kinds[kind]; }
+                if (kind>=0) { last[found_count]=(uint32_t)i; found[found_count++]=(at+q)|(uintptr_t)kind; ++kinds[kind]; }
             }
         }
     printf("Cheat finder: new search for %d: %zu found (%zu int, %zu float, %zu int64, %zu double)%s\n",want,found_count,
@@ -134,14 +150,71 @@ static void *next_search(void *arg) {
     (void)arg;
     size_t kept=0;
     for (size_t i=0;i<found_count;++i) {
-        if (matches(found[i]&~(uintptr_t)3,(int)(found[i]&3))) found[kept++]=found[i];
+        if (matches(found[i]&~(uintptr_t)3,(int)(found[i]&3))) {
+            uint32_t raw=0; safe_read(&raw,found[i]&~(uintptr_t)3,4);
+            last[kept]=raw; found[kept++]=found[i];
+        }
     }
     found_count=kept;
     printf("Cheat finder: next search for %d: %zu left\n",want,found_count);
     return NULL;
 }
+/* Snapshot: the whole heap kept as it is now (about 3 GB of memory), to look for a value that changes
+ * by a known amount when the shown number isn't stored as it is shown (DP points). */
+static void *take_snapshot(void *arg) {
+    (void)arg;
+    list_ranges();
+    size_t total=0;
+    for (size_t r=0;r<range_count;++r) total+=ends[r]-starts[r];
+    free(snapshot); snapshot=NULL;
+    if (!(snapshot=malloc(total))) { printf("Cheat finder: no memory for a %zu MB snapshot\n",total>>20); return NULL; }
+    snapshot_size=total;
+    size_t at=0;
+    for (size_t r=0;r<range_count;++r)
+        for (uintptr_t a=starts[r];a<ends[r];a+=CHUNK) {
+            const size_t m=ends[r]-a<CHUNK ? ends[r]-a : CHUNK;
+            if (!safe_read(snapshot+at,a,m)) memset(snapshot+at,0,m);
+            at+=m;
+        }
+    found_count=0;
+    printf("Cheat finder: snapshot of %zu MB taken\n",total>>20);
+    return NULL;
+}
+static void *changed_by(void *arg) {
+    (void)arg;
+    if (snapshot) { /* the first: against the snapshot */
+        static unsigned char chunk[CHUNK];
+        size_t at=0;
+        found_count=0;
+        for (size_t r=0;r<range_count;++r)
+            for (uintptr_t a=starts[r];a<ends[r];a+=CHUNK) {
+                const size_t m=ends[r]-a<CHUNK ? ends[r]-a : CHUNK;
+                if (safe_read(chunk,a,m) && memcmp(chunk,snapshot+at,m))
+                    for (size_t q=0;q+4<=m && found_count<MAX_FOUND;q+=4) {
+                        uint32_t b, n; memcpy(&b,snapshot+at+q,4); memcpy(&n,chunk+q,4);
+                        if (b==n) continue;
+                        int kind=moved_by(b,n,K_INT) ? K_INT : moved_by(b,n,K_FLOAT) ? K_FLOAT : -1;
+                        if (kind>=0) { last[found_count]=n; found[found_count++]=(a+q)|(uintptr_t)kind; }
+                    }
+                at+=m;
+            }
+        free(snapshot); snapshot=NULL;
+        printf("Cheat finder: changed by %d since the snapshot: %zu found\n",delta,found_count);
+        return NULL;
+    }
+    size_t kept=0;
+    for (size_t i=0;i<found_count;++i) {
+        const int kind=(int)(found[i]&3);
+        uint32_t n;
+        if (kind>K_FLOAT || !safe_read(&n,found[i]&~(uintptr_t)3,4) || !moved_by(last[i],n,kind)) continue;
+        last[kept]=n; found[kept++]=found[i];
+    }
+    found_count=kept;
+    printf("Cheat finder: changed by %d: %zu left\n",delta,found_count);
+    return NULL;
+}
 static void *run(void *arg) {
-    if (next_step) next_search(arg); else first_search(arg);
+    if (next_step==1) next_search(arg); else if (next_step==2) take_snapshot(arg); else if (next_step==3) changed_by(arg); else first_search(arg);
     if (found_count && found_count<=16)
         for (size_t i=0;i<found_count;++i) describe(found[i]);
     fflush(stdout);
@@ -150,12 +223,17 @@ static void *run(void *arg) {
     return NULL;
 }
 
-/* 0 when started, -1 while a search runs. next: keep the earlier ones that now hold value. */
+/* 0 when started, -1 while a search runs. next: 0 a new search for value, 1 keep the earlier ones that
+ * now hold value, 2 a snapshot (value unused), 3 keep those that changed by value since the snapshot or
+ * the last search. */
 int runtime_cheat_search(int32_t value, int next) {
     if (busy) return -1;
     if (!found && !(found=malloc(sizeof(*found)*MAX_FOUND))) return -1;
-    if (next && !searched) next=0;
-    want=value; next_step=next; busy=1;
+    if (!last && !(last=malloc(sizeof(*last)*MAX_FOUND))) return -1;
+    if (next==1 && !searched) next=0;
+    if (next==3 && !snapshot && !searched) return -1;
+    if (next==3) delta=value; else want=value;
+    next_step=next; busy=1;
     pthread_t t;
     if (pthread_create(&t,NULL,run,NULL)) { busy=0; return -1; }
     pthread_detach(t);
@@ -181,3 +259,5 @@ int runtime_cheat_set(int32_t value) {
     fflush(stdout);
     return done;
 }
+/* A snapshot waits for its first "changed by". */
+int runtime_cheat_has_snapshot(void) { return snapshot!=NULL; }

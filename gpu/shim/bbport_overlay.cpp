@@ -386,6 +386,7 @@ extern "C" int runtime_cheat_search(int32_t value, int next);
 extern "C" int runtime_cheat_busy(void);
 extern "C" long runtime_cheat_count(void);
 extern "C" int runtime_cheat_set(int32_t value);
+extern "C" int runtime_cheat_has_snapshot(void);
 void Hint(const char* text);
 void CheatFinder() {
     MenuSection(BbSettings::MenuText("Cheat finder (test)", "Поиск значений (тест)"));
@@ -401,8 +402,23 @@ void CheatFinder() {
     if (ImGui::Button(BbSettings::MenuText("Next search", "Следующий поиск"))) runtime_cheat_search(value, 1);
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    // When the number shown isn't stored as shown: a snapshot, then what changed by the amount it changed.
+    static int by = 500;
+    const bool snap = runtime_cheat_has_snapshot() != 0;
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button(BbSettings::MenuText("Snapshot", "Снимок"))) runtime_cheat_search(0, 2);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+    ImGui::InputInt("##by", &by, 0, 0);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!snap && count <= 0);
+    if (ImGui::Button(BbSettings::MenuText("Changed by", "Изменилось на"))) runtime_cheat_search(by, 3);
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
     if (busy) {
         ImGui::TextUnformatted(BbSettings::MenuText("Searching...", "Поиск..."));
+    } else if (snap) {
+        ImGui::TextUnformatted(BbSettings::MenuText("Snapshot taken: change the number, then Changed by", "Снимок сделан"));
     } else if (count >= 0) {
         ImGui::Text(BbSettings::MenuText("%ld found", "Найдено: %ld"), count);
     }
