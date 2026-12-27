@@ -1,5 +1,5 @@
 /* deadpool-port: the cheat finder, for working out where the game keeps a number it shows (DP
- * points, ammo). The in-game menu's General > Cheat finder: "New search" lists every int in the
+ * points, ammo). The in-game menu's Cheats tab > Cheat finder: "New search" lists every int in the
  * game's memory equal to the value typed, "Next search" keeps those now equal to the new value,
  * "Set" writes a value to all of them. Each step is logged; with 16 or fewer left, each address is
  * logged with the image pointers before it (the object's vtable) and its offset from the player's

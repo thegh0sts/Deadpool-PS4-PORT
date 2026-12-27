@@ -395,7 +395,7 @@ extern "C" void runtime_cheat_add_dp(int amount);
 extern "C" int runtime_cheat_dp(void);
 extern "C" int runtime_cheats_used(void);
 void Cheats() {
-    MenuSection(BbSettings::MenuText("Cheats", "Читы"));
+    MenuSection(BbSettings::MenuText("DP points", "Очки DP"));
     bool infinite = runtime_cheat_infinite_dp_on() != 0;
     if (ImGui::Checkbox(BbSettings::MenuText("Infinite DP points", "Бесконечные очки DP"), &infinite)) runtime_cheat_infinite_dp(infinite);
     if (ImGui::Button(BbSettings::MenuText("Add 100,000 DP", "Добавить 100 000 DP"))) runtime_cheat_add_dp(100000);
@@ -1155,6 +1155,11 @@ void Menu() {
             BbSettings::Save();
         }
     }
+    ImGui::EndTabItem();
+    }
+
+    // deadpool-port: the Cheats tab (src/runtime_cheats.c), and the finder that found them.
+    if (ImGui::BeginTabItem(BbSettings::MenuText("Cheats", "Читы"))) {
     Cheats();
     CheatFinder();
     ImGui::EndTabItem();

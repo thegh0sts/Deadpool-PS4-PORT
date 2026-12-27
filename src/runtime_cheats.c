@@ -1,4 +1,4 @@
-/* deadpool-port: cheats (the in-game menu's General > Cheats).
+/* deadpool-port: cheats (the in-game menu's Cheats tab).
  *
  * DP points: the cheat finder (runtime_cheatscan.c) found them as a float at +0x6e4 of the object
  * the player's controller points to at +0x118 (Deadpool's pawn, vtable image+0x1eb1440), found by "changed by" (+500, then -5000) and set from the menu (it stuck). The
