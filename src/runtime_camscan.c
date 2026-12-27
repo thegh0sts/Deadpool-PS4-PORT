@@ -47,7 +47,6 @@ typedef struct { uintptr_t at; int32_t i; float f; uint8_t kind; /* 1 int, 2 flo
 static Candidate *cands;
 static size_t cand_count;
 
-static int readable(uintptr_t at, size_t n) { return runtime_memory_writable((const void *)at,n); }
 /* A read that fails instead of faulting: the game and the GPU side change protections all the time
  * (the last run died reading a page that went away between the check and the read). */
 static int safe_read(void *to, uintptr_t from, size_t n) {
@@ -55,7 +54,7 @@ static int safe_read(void *to, uintptr_t from, size_t n) {
     SIZE_T got=0;
     return ReadProcessMemory(GetCurrentProcess(),(LPCVOID)from,to,n,&got) && got==n;
 #else
-    if (!readable(from,n)) return 0;
+    if (!runtime_memory_writable((const void *)from,n)) return 0;
     memcpy(to,(const void *)from,n);
     return 1;
 #endif
