@@ -2215,11 +2215,6 @@ private:
             SwitchRow("Stick centre calibration", "Takes each stick's resting point as its centre.", &settings_.center_cal, true);
             SliderRow("Game language", "The game's text and voices.", &settings_.language, kLanguageNames, Count(kLanguageNames), normal.language);
             SliderRow("Button prompts", "The buttons the game shows.", &settings_.prompts, kPromptNames, Count(kPromptNames), normal.prompts);
-#ifdef _WIN32
-            Row("Buttons", "What each button does: set in the old launcher.", false, kControlW, kControlH, [&](float x, float y) {
-                if (Button("##buttons", x, y, kControlW, kControlH, "Open the old launcher", Look::Lined, 14)) OldLauncher();
-            });
-#endif
         } else if (tab == 3) {
             PathsTab();
         } else {
@@ -2425,7 +2420,6 @@ private:
             {"Button prompts", "Auto shows Xbox buttons (A, B, X, Y, LB, RT, LS, View, Menu) when your controller is an Xbox one, and PlayStation buttons otherwise. The Xbox pictures are the port's own, drawn in the game's style."},
             {"Stick centre calibration", "Reads where each stick rests when the game starts and takes that as its centre."},
             {"Game language", "The language the game starts in: the European edition's five."},
-            {"Buttons", "The old launcher's Controls tab changes what each button does, and shows the controller live."},
             {"Game folder", "The folder of your own PS4 dump, with eboot.bin in it: " GAME_TITLES "."},
             {"FPS counter", "Shows the frame rate, frame times, the clock, graphics memory, processor load and the picture's size while you play."},
             {"FPS box opacity", "100% is a solid box, 0% only the numbers. In the game, the port's own menu (L3 + R3, or Insert) sets it finer, and you can see it change."},
