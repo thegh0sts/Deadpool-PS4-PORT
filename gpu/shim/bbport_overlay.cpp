@@ -88,9 +88,6 @@ namespace {
 std::mutex imgui_mutex; // the ImGui context: window thread (input) and present thread
 bool initialized = false;
 std::atomic<bool> menu_open{false};
-// deadpool-port: Hide HUD (F1 or the menu): the game's 2D over the 3D picture is not drawn
-// (vk_rasterizer.cpp, bbgpu_hud_hidden). Not saved: every start shows the HUD.
-std::atomic<bool> hud_hidden{false};
 std::atomic<bool> pad_rescan_requested{false}; // SacredFire: the menu's "Rescan controllers"
 bool l3_down = false, r3_down = false;
 bool dirty = false; // settings changed while open: saved on close
@@ -1032,12 +1029,12 @@ void Menu() {
 
     MenuSection(BbSettings::MenuText("Other", "Прочее"));
     {
-        bool hide = hud_hidden;
-        if (ImGui::Checkbox(BbSettings::MenuText("Hide HUD (F1)", "Скрыть интерфейс (F1)"), &hide)) hud_hidden = hide;
-        Hint(BbSettings::MenuText("For screenshots: the game's HUD, prompts and menus over the 3D picture are not drawn. "
-                                  "F1 in the game turns it on and off; it is off again at the next start.",
-                                  "Для снимков экрана: интерфейс, подсказки и меню поверх 3D-картинки не рисуются. "
-                                  "F1 в игре включает и выключает; при следующем запуске снова выключено."));
+        // deadpool-port: Hide HUD (F1, this, or the launcher): the game's HUD is not drawn
+        // (vk_rasterizer.cpp, bbgpu_hud_hidden); the crosshair and menus stay.
+        Checkbox(BbSettings::MenuText("Hide HUD (F1)", "Скрыть интерфейс (F1)"), s.hide_hud);
+        Hint(BbSettings::MenuText("The game's HUD is not drawn; the crosshair and the menus still are. F1 in the game "
+                                  "turns it on and off.",
+                                  "Интерфейс игры не рисуется; прицел и меню остаются. F1 в игре включает и выключает."));
     }
     // deadpool-port: how a trophy shows when the game unlocks one (runtime_services.c trophy_record).
     if (ImGui::Button(BbSettings::MenuText("Show a test trophy", "Показать тестовый трофей"))) {
@@ -1409,8 +1406,10 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_KEY_UP: {
         const bool down = event.type == SDL_EVENT_KEY_DOWN;
         if (down && !event.key.repeat && event.key.key == SDLK_F1) {
-            hud_hidden = !hud_hidden;
-            std::printf("Hide HUD: %s\n", hud_hidden ? "on (F1 shows it)" : "off");
+            auto& hide = BbSettings::Get().hide_hud;
+            hide = !hide;
+            BbSettings::Save();
+            std::printf("Hide HUD: %s\n", hide ? "on (F1 shows it)" : "off");
             return true;
         }
         if (down && !event.key.repeat &&
@@ -1528,7 +1527,7 @@ bool MenuOpen() {
 }
 
 bool HudHiddenFlag() {
-    return hud_hidden;
+    return BbSettings::Get().hide_hud;
 }
 
 bool TakePadRescan() {

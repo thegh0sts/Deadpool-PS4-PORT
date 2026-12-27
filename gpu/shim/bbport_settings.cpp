@@ -64,6 +64,8 @@ void Set(Values& v, const std::string& key, const std::string& value) {
         v.debug_view = std::clamp(i, 0, DebugViewCount - 1);
     } else if (key == "show_fps") {
         v.show_fps = i != 0;
+    } else if (key == "hide_hud") {
+        v.hide_hud = i != 0;
     } else if (key == "trophy_popups") {
         v.trophy_popups = i != 0;
     } else if (key == "trophy_position") {
@@ -363,6 +365,7 @@ void Save() {
     put("fps_box", std::to_string(v.fps_box.load()));
     put("fov", std::to_string(v.fov.load()));
     put("button_prompts", ButtonPromptKeys[std::clamp(v.button_prompts.load(), 0, ButtonPromptCount - 1)]);
+    put("hide_hud", flag(v.hide_hud));
     put("trophy_popups", flag(v.trophy_popups));
     put("trophy_position", TrophyPositionIds[std::clamp(v.trophy_position.load(), 0, TrophyPositionCount - 1)]);
     put("fps_limit", std::to_string(v.fps_limit.load()));

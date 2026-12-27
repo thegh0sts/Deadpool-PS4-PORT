@@ -1488,6 +1488,7 @@ public:
         ListMonitors();
         for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
         trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
+        hide_hud_ = PortValue(places_.data, "hide_hud") == "1";
         trophy_place_ = IndexOf(kTrophyPlaceIds, Count(kTrophyPlaceIds), PortValue(places_.data, "trophy_position"), 0);
         LoadKeys();
         LoadPageArt();
@@ -2232,6 +2233,8 @@ private:
             if (SwitchRow("FPS counter", "Shows the frame rate while you play.", &show_fps_, true)) SetPortValue(places_.data, "show_fps", show_fps_ ? "1" : "0");
             if (show_fps_ && SliderRow("FPS box opacity", "How solid the box behind the FPS counter is.", &fps_box_, kFpsBoxNames, Count(kFpsBoxNames), kFpsBoxNormal))
                 SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
+            if (SwitchRow("Hide HUD", "The game's HUD isn't drawn; the crosshair and menus still are. F1 in the game turns it on and off.", &hide_hud_))
+                SetPortValue(places_.data, "hide_hud", hide_hud_ ? "1" : "0");
             if (SwitchRow("Trophy pop-ups", "A notice in the game when you unlock one.", &trophy_popups_, true))
                 SetPortValue(places_.data, "trophy_popups", trophy_popups_ ? "1" : "0");
             if (trophy_popups_ && SliderRow("Pop-up position", "Where the trophy notice shows.", &trophy_place_, kTrophyPlaceNames, Count(kTrophyPlaceNames), 0))
@@ -2316,7 +2319,8 @@ private:
             SetPortValue(places_.data, "show_fps", "1");
             fps_box_ = kFpsBoxNormal;
             SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
-            trophy_popups_ = true, trophy_place_ = 0;
+            trophy_popups_ = true, trophy_place_ = 0, hide_hud_ = false;
+            SetPortValue(places_.data, "hide_hud", "0");
             SetPortValue(places_.data, "trophy_popups", "1");
             SetPortValue(places_.data, "trophy_position", kTrophyPlaceIds[0]);
         }
@@ -3355,6 +3359,7 @@ private:
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
     bool effects_[std::size(kEffects)] = {};  // bbport.ini effect_*, written as they change
+    bool hide_hud_ = false;      // bbport.ini hide_hud (also F1 in the game)
     bool trophy_popups_ = true;  // bbport.ini trophy_popups / trophy_position, written as they change
     int trophy_place_ = 0;
     float page_art_w_ = 1, page_art_h_ = 1;

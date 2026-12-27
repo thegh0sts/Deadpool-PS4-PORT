@@ -461,7 +461,8 @@ Settings > Controls screen yet.
 
 ## Hide HUD (2026-12-28, works: crosshair kept, pause menu shows, HUD stays hidden after it. First try returned early from DrawRecord and crashed: a C++ exception on bb:DrawRec)
 
-F1 in the game, or the in-game menu's General > Other > Hide HUD, turns it on and off (not saved).
+F1 in the game, the in-game menu's General > Other > Hide HUD, or the launcher's Advanced > Hide HUD
+turns it on and off; saved as bbport.ini hide_hud (BbSettings::hide_hud).
 vk_rasterizer.cpp records with no instances every draw into a display buffer after the 3D picture's copy (ps 2be2e1c1)
 in the same pass: Scaleform's HUD, prompts and menus, except the crosshair (a 2D draw whose box is
 small and centred: under 0.3 x 0.45 NDC, centre within 0.12 / 0.15). Menus over the 3D picture go too (the pause
