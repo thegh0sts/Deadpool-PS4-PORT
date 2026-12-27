@@ -40,6 +40,9 @@ bool TakePadRescan();
 /// The settings menu is open: the window shows the system cursor over it.
 bool MenuOpen();
 
+/// deadpool-port: Hide HUD is on (F1, or the menu's General > Other).
+bool HudHiddenFlag();
+
 /// Any thread: a notice drawn over the game for a few seconds (v0.4: an unlocked trophy; kind is
 /// its grade, 1 bronze to 4 platinum, 0 unknown; png: its picture, decoded here). Notices queue up.
 void Notify(const std::string& title, const std::string& name, const std::string& detail, int kind,

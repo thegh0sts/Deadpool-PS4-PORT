@@ -1462,6 +1462,7 @@ bool Rasterizer::FilterDrawPasses() const {
 }
 
 static bool UiPillarboxEnabled(); // below: BB_UI_16_9
+extern "C" int bbgpu_hud_hidden(void); // gpu/shim/bbport_overlay.cpp: Hide HUD (F1)
 
 void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* prepared) {
     RENDERER_TRACE;
@@ -1753,6 +1754,15 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
                               (unsigned long long)ui_geometry.constants, box[0], box[1], box[2], box[3], choice);
                 FrameCapture::Note(note);
             }
+        }
+    }
+    // deadpool-port: Hide HUD (F1): the display buffer's draws after the 3D picture's copy (ps 2be2e1c1)
+    // in the same pass, the HUD, prompts and menus, are skipped.
+    if (bbgpu_hud_hidden() && ui_pass.scene && regs.color_buffers[0] &&
+        FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())) {
+        const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
+        if (!ps || u32(ps->pgm_hash) != 0x2be2e1c1u) {
+            return;
         }
     }
     UpdateDynamicState(pipeline, is_indexed);

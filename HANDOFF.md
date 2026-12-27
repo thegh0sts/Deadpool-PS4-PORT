@@ -458,3 +458,11 @@ upgrades, Options pause. Sources: the game's manual (the actions), a PS3 guide (
 its shoulders are the PS3's L1/R1 layout), and the game's own PS4 prompts (L1, L2, R2, R3 in the
 texture dumps, R1 never), which match the Xbox-style shoulders. Not checked against the game's own
 Settings > Controls screen yet.
+
+## Hide HUD (2026-12-28, untested)
+
+F1 in the game, or the in-game menu's General > Other > Hide HUD, turns it on and off (not saved).
+vk_rasterizer.cpp skips every draw into a display buffer after the 3D picture's copy (ps 2be2e1c1)
+in the same pass: Scaleform's HUD, prompts and menus. Menus over the 3D picture go too (the pause
+menu, the main menu over its 3D backdrop): press F1 again. The port's own overlay (trophy pop-ups,
+FPS counter) is ImGui and stays.
