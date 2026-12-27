@@ -465,5 +465,6 @@ F1 in the game, or the in-game menu's General > Other > Hide HUD, turns it on an
 vk_rasterizer.cpp records with no instances every draw into a display buffer after the 3D picture's copy (ps 2be2e1c1)
 in the same pass: Scaleform's HUD, prompts and menus, except the crosshair (a 2D draw whose box is
 small and centred: under 0.3 x 0.45 NDC, centre within 0.12 / 0.15). Menus over the 3D picture go too (the pause
-menu, the main menu over its 3D backdrop): press F1 again. The port's own overlay (trophy pop-ups,
+menu, the main menu over its 3D backdrop): press F1 again. Escape or the controller's Options turns it
+off (the pause menu shows; the game still gets the key). The port's own overlay (trophy pop-ups,
 FPS counter) is ImGui and stays.
