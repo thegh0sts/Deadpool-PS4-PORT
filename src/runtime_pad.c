@@ -634,8 +634,14 @@ static void apply_keyboard(PadData *d, const bool *k) {
     for (int i=IN_CROSS;i<=IN_RIGHT;++i)
         if (i!=IN_TOUCHPAD && i!=IN_TOUCHPAD_RIGHT && key_down(k,i))
             d->buttons|=input_buttons[menu && i==IN_OPTIONS ? IN_CIRCLE : i];
-    /* ...and the start screen's "press Start" takes OK (Enter or Space) too. */
-    if (menu && key_down(k,IN_CROSS)) d->buttons|=input_buttons[IN_OPTIONS];
+    /* ...and the start screen's "press Start" takes Enter: a short Start once Enter is let go (with
+     * OK and Start at once, dialogs took neither). */
+    static int enter_was;
+    static uint64_t start_until;
+    const int enter=k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_KP_ENTER];
+    if (menu && enter_was && !enter) start_until=now_us()+80000;
+    enter_was=enter;
+    if (menu && now_us()<start_until) d->buttons|=input_buttons[IN_OPTIONS];
     if (key_down(k,IN_TOUCHPAD)) touch_click(d,0);
     if (key_down(k,IN_TOUCHPAD_RIGHT)) touch_click(d,1);
     if (key_down(k,IN_L2)) d->l2=255;
