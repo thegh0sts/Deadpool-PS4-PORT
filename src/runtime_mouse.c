@@ -51,6 +51,7 @@ static uint64_t now_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,
 enum { CONTROLLER_VTABLE=0x1ff9dd0, ROTATION=0x1b8 };
 size_t runtime_memory_cpu_ranges(uintptr_t *starts, uintptr_t *ends, size_t max, int gpu);
 static volatile uintptr_t controller; /* the object; 0 while looking */
+uintptr_t runtime_mouse_controller(void) { return controller; } /* the cheat finder logs offsets from it */
 static volatile int looking;
 
 static int safe_read(void *to, uintptr_t from, size_t n) {

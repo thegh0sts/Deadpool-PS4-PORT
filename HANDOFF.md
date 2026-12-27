@@ -484,3 +484,12 @@ warning (stencil sync saw the 1280x720 and 640x360 depth targets). 1440p and 4K 
 picked up: frame captures at 720p and 1080p in the same spot (BB_CAPTURE_TRIGGER=out/capture_trigger
 BB_CAPTURE_DIR=out/capture, touch the trigger) to see which pass stops producing the picture.
 
+
+## Cheats (2026-12-28, started)
+
+First step: the cheat finder (src/runtime_cheatscan.c; in-game menu General > Cheat finder (test)):
+search every int in the heap (CPU-only and GPU-visible ranges) for a value, narrow with the next
+value, set them (64 or fewer). With 16 or fewer left the log gives each address, the image pointers
+before it (vtable) and pointer paths from the player's controller (runtime_mouse_controller). Plan:
+DP points and ammo found this way, then cheats that find them again each level (in-game Cheats
+section), trophies left alone while a cheat is on; then health, game speed.

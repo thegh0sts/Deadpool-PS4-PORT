@@ -380,6 +380,46 @@ void Store(std::atomic<T>& target, T value, bool changed) {
 
 // The widget runs before `v` is read: in one call, the order the arguments are evaluated in is
 // unspecified (GCC went right to left; clang, the Windows build, left to right stored the old value).
+// deadpool-port: the cheat finder (src/runtime_cheatscan.c), to find where the game keeps a number it
+// shows (DP points, ammo): search for the value, change it in the game, search again, then set it.
+extern "C" int runtime_cheat_search(int32_t value, int next);
+extern "C" int runtime_cheat_busy(void);
+extern "C" long runtime_cheat_count(void);
+extern "C" int runtime_cheat_set(int32_t value);
+void Hint(const char* text);
+void CheatFinder() {
+    MenuSection(BbSettings::MenuText("Cheat finder (test)", "Поиск значений (тест)"));
+    static int value = 0, set_to = 999999;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+    ImGui::InputInt(BbSettings::MenuText("Value", "Значение"), &value, 0, 0);
+    const bool busy = runtime_cheat_busy() != 0;
+    const long count = runtime_cheat_count();
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button(BbSettings::MenuText("New search", "Новый поиск"))) runtime_cheat_search(value, 0);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(count <= 0);
+    if (ImGui::Button(BbSettings::MenuText("Next search", "Следующий поиск"))) runtime_cheat_search(value, 1);
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    if (busy) {
+        ImGui::TextUnformatted(BbSettings::MenuText("Searching...", "Поиск..."));
+    } else if (count >= 0) {
+        ImGui::Text(BbSettings::MenuText("%ld found", "Найдено: %ld"), count);
+    }
+    if (count > 0 && count <= 64 && !busy) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+        ImGui::InputInt(BbSettings::MenuText("Set to", "Записать"), &set_to, 0, 0);
+        ImGui::SameLine();
+        if (ImGui::Button(BbSettings::MenuText("Set", "Записать##set"))) runtime_cheat_set(set_to);
+    }
+    Hint(BbSettings::MenuText("Type the number the game shows (your DP points, a gun's ammo) and press New search. Change it "
+                              "in the game (spend or earn some, fire a shot), type the new number and press Next search; "
+                              "repeat until a few are left. Set writes a number to them. Each step goes in the log.",
+                              "Введите число из игры (очки DP, патроны) и нажмите «Новый поиск». Измените его в игре, "
+                              "введите новое и нажмите «Следующий поиск», пока не останется немного. «Записать» "
+                              "записывает число. Каждый шаг в журнале."));
+}
+
 void Checkbox(const char* label, std::atomic<bool>& value) {
     bool v = value;
     const bool changed = ImGui::Checkbox(label, &v);
@@ -1077,6 +1117,7 @@ void Menu() {
             BbSettings::Save();
         }
     }
+    CheatFinder();
     ImGui::EndTabItem();
     }
     ImGui::EndTabBar();
