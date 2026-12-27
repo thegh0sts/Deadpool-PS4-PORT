@@ -2487,7 +2487,7 @@ private:
         } else if (tab_ == 6) {
             Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts, with the ") +
                     (ShowXbox() ? "Xbox button first, then the PlayStation one" : "PlayStation button first, then the Xbox one") +
-                    " (Controls > Button prompts). To change what a button does, use the old launcher (the menu beside Play).", {});
+                    " (Controls > Button prompts), then the keyboard and mouse. To change the keys, use the Keyboard tab.", {});
         } else if (tab_ == 7) {
             Explain("Keyboard and mouse", "Click a box, then press a key or a mouse button for it; right-click a box to clear it. Each action "
                     "takes up to three, and a key moves to the action you give it. In the game the mouse turns the camera while the window holds "
@@ -2596,6 +2596,108 @@ private:
         }
         if (*label) TextMid(cx - TextW(label, Face::Title, d * 0.42f) / 2, cy, label, 0xEEEEEE, Face::Title, d * 0.42f);
     }
+    // ---- Keyboard and mouse glyphs (the Buttons tab's third column): a keycap with the key's name, or a mouse
+    // with the button used lit. Each returns its width.
+    static std::string KeyLabel(const std::string& name) {
+        static const std::pair<const char*, const char*> shorter[] = {
+            {"Left Shift", "L Shift"}, {"Right Shift", "R Shift"}, {"Left Ctrl", "L Ctrl"}, {"Right Ctrl", "R Ctrl"},
+            {"Left Alt", "L Alt"}, {"Right Alt", "R Alt"}, {"Return", "Enter"}, {"Escape", "Esc"}, {"Backspace", "Bksp"},
+            {"CapsLock", "Caps"}, {"PageUp", "PgUp"}, {"PageDown", "PgDn"}, {"Delete", "Del"}, {"Insert", "Ins"}};
+        for (const auto& [from, to] : shorter) if (name == from) return to;
+        return name;
+    }
+    float KeyCap(float x, float cy, const std::string& name) {
+        const float h = 30;
+        const bool arrow = name == "Up" || name == "Down" || name == "Left" || name == "Right";
+        const std::string label = KeyLabel(name);
+        const float w = arrow ? h : std::max(name == "Space" ? 70.0f : h, TextW(label, SemiBold, 12) + 16);
+        const float y = cy - h / 2;
+        Fill(x, y + 3, w, h - 3, 0x0A0A0C, 6);                      // the key's side
+        Box(x, y, w, h - 3, 0x2A2A30, 0x8C8C94, 6);                   // its top
+        if (arrow) {
+            const ImVec2 c = At(x + w / 2, y + (h - 3) / 2);
+            const float k = S(5.5f);
+            const float dx = name == "Left" ? -1.0f : name == "Right" ? 1.0f : 0.0f, dy = name == "Up" ? -1.0f : name == "Down" ? 1.0f : 0.0f;
+            d_->AddTriangleFilled({c.x + dx * k, c.y + dy * k}, {c.x - dx * k * 0.7f + dy * k, c.y - dy * k * 0.7f + dx * k},
+                                  {c.x - dx * k * 0.7f - dy * k, c.y - dy * k * 0.7f - dx * k}, Col(0xEEEEEE));
+        } else {
+            TextCentre(x, y, w, h - 3, label, 0xEEEEEE, SemiBold, 12);
+        }
+        return w;
+    }
+    // part: 0 left, 1 right, 2 middle, 3 Mouse 4, 4 Mouse 5, 5 wheel up, 6 wheel down, 7 the mouse moved.
+    float MouseGlyph(float x, float cy, int part) {
+        const float mw = 22, mh = 32, pad = part == 7 ? 12.0f : part == 3 || part == 4 ? 5.0f : 0.0f;
+        const float mx = x + pad, my = cy - mh / 2;
+        const ImU32 lit = Col(0xEEEEEE), line = Col(0x8C8C94), body = Col(0x2A2A30);
+        const ImVec2 a = At(mx, my), b = At(mx + mw, my + mh);
+        const float r = S(mw / 2), split = a.y + (b.y - a.y) * 0.42f, mid = (a.x + b.x) / 2;
+        d_->AddRectFilled(a, b, body, r);
+        if (part == 0) d_->AddRectFilled(a, {mid, split}, lit, r, ImDrawFlags_RoundCornersTopLeft);
+        if (part == 1) d_->AddRectFilled({mid, a.y}, {b.x, split}, lit, r, ImDrawFlags_RoundCornersTopRight);
+        d_->AddRect(a, b, line, r, 0, S(1.3f));
+        d_->AddLine({a.x, split}, {b.x, split}, line, S(1.2f));
+        d_->AddLine({mid, a.y}, {mid, split}, line, S(1.2f));
+        const float ww = S(2.6f), wh = S(4.5f), wy = a.y + (split - a.y) * 0.5f;  // the wheel
+        d_->AddRectFilled({mid - ww, wy - wh}, {mid + ww, wy + wh}, part == 2 || part == 5 || part == 6 ? lit : Col(0x55555C), ww);
+        if (part == 3 || part == 4) {  // the side buttons, on the left: 5 (forward) above 4 (back)
+            const float by = part == 4 ? split + S(2) : split + S(9);
+            d_->AddRectFilled({a.x - S(3.5f), by}, {a.x + S(1), by + S(6)}, lit, S(1.5f));
+        }
+        float w = mw + pad * 2;
+        if (part == 5 || part == 6) {  // an arrow beside it: the wheel's way
+            const ImVec2 c = At(mx + mw + 8, cy);
+            const float k = S(5), dy = part == 5 ? -1.0f : 1.0f;
+            d_->AddTriangleFilled({c.x, c.y + dy * k}, {c.x - k, c.y - dy * k * 0.6f}, {c.x + k, c.y - dy * k * 0.6f}, lit);
+            w += 14;
+        }
+        if (part == 7) {  // arrows on four sides: moving it
+            const ImVec2 c = At(mx + mw / 2, cy);
+            const float k = S(4.5f), ox = S(mw / 2 + 5), oy = S(mh / 2 + 5);
+            for (int i = 0; i < 4; ++i) {
+                const float dx = i == 2 ? -1.0f : i == 3 ? 1.0f : 0.0f, dy = i == 0 ? -1.0f : i == 1 ? 1.0f : 0.0f;
+                const ImVec2 t(c.x + dx * (ox + k), c.y + dy * (std::min(oy, S(19)) + k * 0.2f));
+                if (dy != 0 && i < 2) continue;  // only left and right: up and down would leave the row
+                d_->AddTriangleFilled(t, {t.x - dx * k * 1.6f + dy * k, t.y - dy * k * 1.6f + dx * k},
+                                      {t.x - dx * k * 1.6f - dy * k, t.y - dy * k * 1.6f - dx * k}, lit);
+            }
+        }
+        return w;
+    }
+    float InputGlyph(float x, float cy, const std::string& name) {
+        static const char* const mice[] = {"Mouse Left", "Mouse Right", "Mouse Middle", "Mouse 4", "Mouse 5", "Wheel Up", "Wheel Down"};
+        for (int i = 0; i < 7; ++i) if (name == mice[i]) return MouseGlyph(x, cy, i);
+        return KeyCap(x, cy, name);
+    }
+    const std::vector<std::string>* KeysOf(const char* input) const {
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) if (!std::strcmp(kKeyActions[i].input, input)) return &keys_[i];
+        return nullptr;
+    }
+    // The keyboard column for one of the game's buttons: its first two keys, as set on the Keyboard tab.
+    void KeyboardGlyphs(float x, float cy, Glyph g, float room) {
+        static const char* const inputs[] = {"cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "move", "look", "r3",
+                                             "up", "down", "left", "right", "touchpad", "options"};
+        const std::string input = inputs[g];
+        if (input == "look") { MouseGlyph(x, cy, 7); return; }
+        if (input == "move") {  // W A S D, as bound, in a small block
+            const char* const dirs[] = {"move_up", "move_left", "move_down", "move_right"};
+            float at = x;
+            for (const char* d : dirs) {
+                const auto* k = KeysOf(d);
+                at += (k && !k->empty() ? KeyCap(at, cy, k->front()) : KeyCap(at, cy, "-")) + 4;
+            }
+            return;
+        }
+        const auto* keys = KeysOf(input.c_str());
+        if (!keys || keys->empty()) { TextMid(x + 4, cy, "Not set", T().dim, SemiBold, 12); return; }
+        float at = x;
+        for (size_t i = 0; i < keys->size() && i < 2; ++i) {
+            const std::string& name = (*keys)[i];
+            const float need = TextW(KeyLabel(name), SemiBold, 12) + 16;
+            if (i > 0 && at + std::max(need, 44.0f) > x + room) break;
+            at += InputGlyph(at, cy, name) + 8;
+        }
+    }
     void ButtonsTab() {
         static const Binding moving[] = {
             {G_LSTICK, "Move", "Walk and run."},
@@ -2629,9 +2731,11 @@ private:
         const auto group = [&](const char* head, const auto& list) {
             Head(head);
             for (const auto& b : list) {
-                Row(b.action, b.hint, false, kControlW, kControlH, [&](float x, float y) {
-                    DrawGlyph(x + 24, y + kControlH / 2, 34, b.glyph, xbox);
-                    DrawGlyph(x + 68, y + kControlH / 2, 34, b.glyph, !xbox);
+                constexpr float w = 330;
+                Row(b.action, b.hint, false, w, kControlH, [&](float x, float y) {
+                    DrawGlyph(x + 17, y + kControlH / 2, 34, b.glyph, xbox);
+                    DrawGlyph(x + 61, y + kControlH / 2, 34, b.glyph, !xbox);
+                    KeyboardGlyphs(x + 100, y + kControlH / 2, b.glyph, w - 100);
                 });
             }
         };

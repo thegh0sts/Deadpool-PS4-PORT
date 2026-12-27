@@ -412,7 +412,7 @@ for clicking). Do the same for LS when L3 turns up. R1 and d-pad left never appe
 
 ## Buttons tab in the new launcher (2026-12-27)
 
-Settings > Buttons (tab 6, after Controls): each of Deadpool's actions with both controllers' buttons (no text; Button prompts picks which comes first), drawn by the
+Settings > Buttons (tab 6, after Controls): each of Deadpool's actions with both controllers' buttons (no text; Button prompts picks which comes first) and its first two keyboard/mouse keys (keycaps and a mouse drawn in KeyCap/MouseGlyph, from the Keyboard tab's bindings), drawn by the
 launcher (not the game's art), as Xbox or PlayStation glyphs by Controls > Button prompts (Auto: the
 first connected controller's SDL type). Nothing to change (no reset, not counted in Show changed);
 rows are found by the search. Remapping stays in the old launcher. The layout, PS4: LS move, RS look,
