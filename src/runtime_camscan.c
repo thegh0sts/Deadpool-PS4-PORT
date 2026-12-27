@@ -177,12 +177,12 @@ static void *scan(void *arg) {
     const size_t show=cand_count<24 ? cand_count : 24;
     for (size_t c=0;c<show;++c) {
         const Candidate v=cands[c];
-        int32_t near[6]={0};
-        if (readable(v.at-8,24)) memcpy(near,(const void *)(v.at-8),24);
-        float fnear[6]; memcpy(fnear,near,sizeof(near));
+        int32_t around[6]={0};
+        if (readable(v.at-8,24)) memcpy(around,(const void *)(v.at-8),24);
+        float faround[6]; memcpy(faround,around,sizeof(around));
         printf("Camera scan: #%zu at %#llx (%s) = %d / %g; around it: %d %d [%d] %d %d | %g %g [%g] %g %g\n",c,(unsigned long long)v.at,
-               v.kind==1 ? "int" : "float",v.i,(double)v.f,near[0],near[1],near[2],near[3],near[4],
-               (double)fnear[0],(double)fnear[1],(double)fnear[2],(double)fnear[3],(double)fnear[4]);
+               v.kind==1 ? "int" : "float",v.i,(double)v.f,around[0],around[1],around[2],around[3],around[4],
+               (double)faround[0],(double)faround[1],(double)faround[2],(double)faround[3],(double)faround[4]);
     }
     /* Pitch: the same with the stick up and down, among the words beside each yaw candidate. */
     int32_t before[24][32]; uintptr_t base[24];
