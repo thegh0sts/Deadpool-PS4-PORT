@@ -122,15 +122,16 @@ static int whole_heap(uintptr_t *found, int count) {
         }
     return count;
 }
+static volatile uint64_t last_full; /* the last whole-heap search; a menu <-> gameplay switch resets it */
 static void *look_for_controller(void *arg) {
     (void)arg;
-    static uint64_t last_full;
     const int gen=generation;
     uintptr_t found[MAX_CANDS];
     int count=via_viewport_client(found,0);
-    if (!count && (!last_full || now_us()-last_full>30000000)) { /* the whole heap: every 30 s at most */
+    if (!count && (!last_full || now_us()-last_full>15000000)) { /* the whole heap: every 15 s at most */
         last_full=now_us();
         count=whole_heap(found,count);
+        printf("Mouse look: the whole heap searched (%.1f s): %d found\n",(double)(now_us()-last_full)/1e6,count);
     }
     (void)gen; /* the menu's object may be among them: confirm() tells */
     pthread_mutex_lock(&cand_lock);
@@ -155,6 +156,7 @@ void runtime_mouse_level_changed(void) {
     pthread_mutex_lock(&cand_lock);
     ++generation;
     cand_count=0;
+    last_full=now_us()-12000000; /* the whole heap again 3 s from now: the level's controller is made by then */
     controller=0;
     pthread_mutex_unlock(&cand_lock);
 }
