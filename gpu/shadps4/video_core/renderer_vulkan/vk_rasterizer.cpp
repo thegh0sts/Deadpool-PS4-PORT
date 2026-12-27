@@ -1764,6 +1764,16 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         FrameCapture::IsDisplayBuffer(regs.color_buffers[0].Address())) {
         const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
         hud_skip = !ps || u32(ps->pgm_hash) != 0x2be2e1c1u;
+        // The crosshair stays: a small 2D draw at the middle of the screen (its quads' box in NDC).
+        std::array<float, 4> box{};
+        if (hud_skip) {
+            UiBackground(&box);
+            const float cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2;
+            const float w = box[1] - box[0], h = box[3] - box[2];
+            if (w > 0 && h > 0 && w < 0.3f && h < 0.45f && std::abs(cx) < 0.12f && std::abs(cy) < 0.15f) {
+                hud_skip = false;
+            }
+        }
     }
     UpdateDynamicState(pipeline, is_indexed);
     MarkPass(pipeline, state);
