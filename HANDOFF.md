@@ -204,9 +204,10 @@ calibration, vibration=0; hidden for keyboard), Keyboard and mouse (sensitivity,
 auto and keyboard). Game language is on Advanced; no Player 1 controller choice (a saved one is dropped). auto: everything at once; keyboard: player 1 ignores
 controllers; playstation / xbox: player 1 takes only that kind of controller (SDL gamepad type), no
 keyboard or mouse. There is no Button prompts setting any more: runtime_prompt_style() (0 PS, 1 Xbox,
-2 keyboard and mouse, 3 the same in the main menu) follows the device, and in auto the input used
-last (note_active_device). In the main menu Escape is Back (Circle) instead of Options, and the
-Circle prompts' keyboard picture there is ESC and Start's is ENTER (Prompt::kbm_menu); in gameplay Escape pauses and
+2 keyboard and mouse, 3 the same in a menu: the main menu, or one over the game that
+bbgpu_menu_open sees: full-screen 2D after the 3D picture in every frame for 0.25 s) follows the device, and in auto the input used
+last (note_active_device). In menus Escape is Back (Circle) instead of Options, and the keyboard
+pictures there are ESC for Circle, ENTER for Cross and (start screen) Start (Prompt::kbm_menu); in gameplay Escape pauses and
 Back stays Left Shift / Backspace. In the main menu letting go of Enter sends a short Options (80 ms), for the start
 screen's "press Start". The
 texture cache remembers every prompt texture it has seen and marks them CpuDirty when the style

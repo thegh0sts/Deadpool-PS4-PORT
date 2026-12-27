@@ -40,6 +40,8 @@ int bbgpu_mouse_take_wheel(void);
 void bbgpu_mouse_take_delta(float *dx, float *dy);
 /* 1 while the game window holds the mouse. */
 int bbgpu_mouse_captured(void);
+/* deadpool-port: a menu over the game is open (pause, upgrades: full-screen 2D over the 3D picture). */
+int bbgpu_menu_open(void);
 /* SacredFire: 1 once after the in-game menu's "Rescan controllers" button (runtime_pad.c restarts
  * SDL's gamepad subsystem and enumerates devices afresh); cleared by the call. */
 int bbgpu_pad_rescan_take(void);

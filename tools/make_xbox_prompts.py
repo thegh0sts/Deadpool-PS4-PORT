@@ -183,10 +183,13 @@ def mouse(size, part):
 
 # The game's texture (XXH3 of its guest bytes, its size) -> the Xbox picture and the keyboard-and-mouse one
 # (the port's default keys, src/runtime_pad.c bind_defaults) in its place.
-# In the main menu Back is Escape (runtime_pad.c): the Circle prompts' keyboard picture there.
+# In menus (the main menu, or one over the game) Back is Escape (runtime_pad.c): the Circle prompts' keyboard picture there.
 MENU_KBM = {n: (lambda s: keycap(s, 'ESC')) for n in ('circle', 'circle_small', 'circle_glow')}
 # ...and Start (the start screen's "press Start") is Enter there.
 MENU_KBM['options'] = lambda s: keycap(s, 'ENTER')
+# ...and OK shows Enter (Space works too).
+for _n in ('cross', 'cross_small'):
+    MENU_KBM[_n] = lambda s: keycap(s, 'ENTER')
 
 PROMPTS = [
     ('cross',        0x6bd50c5192ddf569, 64, lambda s: face_button(s, 'A'), lambda s: keycap(s, 'SPACE', True)),

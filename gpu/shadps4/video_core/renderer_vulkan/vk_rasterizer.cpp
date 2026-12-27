@@ -4,6 +4,8 @@
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif
+#include <atomic>
+#include <chrono>
 #include <format>
 #include <map>
 #include <string>
@@ -1464,6 +1466,23 @@ bool Rasterizer::FilterDrawPasses() const {
 static bool UiPillarboxEnabled(); // below: BB_UI_16_9
 extern "C" int bbgpu_hud_hidden(void); // gpu/shim/bbport_overlay.cpp: Hide HUD
 
+// deadpool-port: a menu over the game is open: full-screen 2D drawn over the 3D picture in every frame
+// for 0.25 s (a fade or a flash is shorter), until 0.15 s without one.
+static std::atomic<u64> menu_since{0}, menu_last{0};
+static u64 MenuNowUs() {
+    return u64(std::chrono::duration_cast<std::chrono::microseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+static void NoteMenuDrawn() {
+    const u64 now = MenuNowUs();
+    if (now - menu_last.load() > 150000) menu_since = now;
+    menu_last = now;
+}
+extern "C" int bbgpu_menu_open(void) {
+    const u64 now = MenuNowUs(), last = menu_last.load();
+    return last && now - last < 150000 && last - menu_since.load() >= 250000 ? 1 : 0;
+}
+
 void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* prepared) {
     RENDERER_TRACE;
     BbStats::draws.fetch_add(1, std::memory_order_relaxed);
@@ -1731,6 +1750,17 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         const VAddr target = cb ? cb.Address() : 0;
         if (target != ui_pass.target) ui_pass = {.target = target, .scene = false, .menu = false};  // the draws of one pass: one target
         ui_pass.scene |= scene;
+        // deadpool-port: a menu over the game (pause, upgrades): a 2D draw covering the whole display
+        // buffer after the 3D picture. Hide HUD keeps it; the keyboard's menu keys follow it
+        // (bbgpu_menu_open).
+        if (target && ui_pass.scene && !scene && !ui_pass.menu && FrameCapture::IsDisplayBuffer(target)) {
+            std::array<float, 4> box{};
+            UiBackground(&box);
+            if (box[0] <= -0.95f && box[1] >= 0.95f && box[2] <= -0.95f && box[3] >= 0.95f) {
+                ui_pass.menu = true;
+                NoteMenuDrawn();
+            }
+        }
         const u32 w = state.width, h = state.height;  // the attachment's own size (Pitch() is padded)
         if (target && UiPillarboxEnabled() && !scene && h && u64(w) * 9 > u64(h) * 16 + 9 &&
             FrameCapture::IsDisplayBuffer(target)) {
@@ -1770,7 +1800,6 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         std::array<float, 4> box{};
         if (hud_skip) {
             UiBackground(&box);
-            if (box[0] <= -0.95f && box[1] >= 0.95f && box[2] <= -0.95f && box[3] >= 0.95f) ui_pass.menu = true;
             if (ui_pass.menu) hud_skip = false;
             const float cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2;
             const float w = box[1] - box[0], h = box[3] - box[2];

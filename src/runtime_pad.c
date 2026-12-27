@@ -629,8 +629,9 @@ static uint8_t key_axis(uint8_t value, int negative, int positive) {
 static void apply_keyboard(PadData *d, const bool *k) {
     sample_mouse_buttons();
     apply_mouse_look(d);
-    /* deadpool-port: in the main menu the pause key (Escape) is Back (Circle), as menus on PC are... */
-    const int menu=!runtime_in_gameplay();
+    /* deadpool-port: in menus (the main menu, or one over the game: pause, upgrades) the pause key
+     * (Escape) is Back (Circle), as menus on PC are... */
+    const int main_menu=!runtime_in_gameplay(), menu=main_menu || bbgpu_menu_open();
     for (int i=IN_CROSS;i<=IN_RIGHT;++i)
         if (i!=IN_TOUCHPAD && i!=IN_TOUCHPAD_RIGHT && key_down(k,i))
             d->buttons|=input_buttons[menu && i==IN_OPTIONS ? IN_CIRCLE : i];
@@ -639,9 +640,9 @@ static void apply_keyboard(PadData *d, const bool *k) {
     static int enter_was;
     static uint64_t start_until;
     const int enter=k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_KP_ENTER];
-    if (menu && enter_was && !enter) start_until=now_us()+80000;
+    if (main_menu && enter_was && !enter) start_until=now_us()+80000;
     enter_was=enter;
-    if (menu && now_us()<start_until) d->buttons|=input_buttons[IN_OPTIONS];
+    if (main_menu && now_us()<start_until) d->buttons|=input_buttons[IN_OPTIONS];
     if (key_down(k,IN_TOUCHPAD)) touch_click(d,0);
     if (key_down(k,IN_TOUCHPAD_RIGHT)) touch_click(d,1);
     if (key_down(k,IN_L2)) d->l2=255;
@@ -909,17 +910,19 @@ int runtime_pad_is_xbox(void) {
     pthread_mutex_unlock(&lock);
     return result;
 }
+/* deadpool-port: menus (the main menu, or one over the game): OK shows Enter and Back Escape. */
+static int runtime_menu_keys(void) { return !runtime_in_gameplay() || bbgpu_menu_open(); }
 /* deadpool-port: the game's button prompts: 0 PlayStation, 1 Xbox, 2 keyboard and mouse, 3 keyboard and
- * mouse in the main menu (Back is Escape there). A fixed input
+ * mouse in a menu (OK is Enter, Back is Escape). A fixed input
  * device gives its own; Auto the input used last (before any, the controller's kind, else the keyboard). */
 int runtime_prompt_style(void) {
     if (!bindings_ready) { pthread_mutex_lock(&lock); if (!bindings_ready) { load_bindings(); bindings_ready=1; } pthread_mutex_unlock(&lock); }
-    if (device_setting==DEVICE_KEYBOARD) return runtime_in_gameplay() ? 2 : 3;
+    if (device_setting==DEVICE_KEYBOARD) return runtime_menu_keys() ? 3 : 2;
     if (device_setting==DEVICE_PLAYSTATION) return 0;
     if (device_setting==DEVICE_XBOX) return 1;
-    if (last_style>=0) return last_style==2 && !runtime_in_gameplay() ? 3 : last_style;
+    if (last_style>=0) return last_style==2 && runtime_menu_keys() ? 3 : last_style;
     const int xbox=runtime_pad_is_xbox();
-    return xbox<0 ? (keyboard_enabled() ? (runtime_in_gameplay() ? 2 : 3) : 0) : xbox;
+    return xbox<0 ? (keyboard_enabled() ? (runtime_menu_keys() ? 3 : 2) : 0) : xbox;
 }
 static ABI int32_t pad_init(void) { pthread_mutex_lock(&lock); initialized=1; pthread_mutex_unlock(&lock); return 0; }
 /* Handles are the user ids: 1 is the player's port, 2..4 the split-screen ports while assigned. */
