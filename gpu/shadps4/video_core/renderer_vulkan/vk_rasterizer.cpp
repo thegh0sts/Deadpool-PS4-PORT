@@ -1462,7 +1462,7 @@ bool Rasterizer::FilterDrawPasses() const {
 }
 
 static bool UiPillarboxEnabled(); // below: BB_UI_16_9
-extern "C" int bbgpu_hud_hidden(void); // gpu/shim/bbport_overlay.cpp: Hide HUD (F1)
+extern "C" int bbgpu_hud_hidden(void); // gpu/shim/bbport_overlay.cpp: Hide HUD
 
 void Rasterizer::Draw(bool is_indexed, u32 index_offset, const PreparedDraw* prepared) {
     RENDERER_TRACE;
@@ -1756,7 +1756,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
             }
         }
     }
-    // deadpool-port: Hide HUD (F1): the display buffer's draws after the 3D picture's copy (ps 2be2e1c1)
+    // deadpool-port: Hide HUD: the display buffer's draws after the 3D picture's copy (ps 2be2e1c1)
     // in the same pass, the HUD, prompts and menus, are recorded with no instances (returning here
     // left the draw half done: the first try threw on the recording thread).
     bool hud_skip = false;

@@ -1029,12 +1029,11 @@ void Menu() {
 
     MenuSection(BbSettings::MenuText("Other", "Прочее"));
     {
-        // deadpool-port: Hide HUD (F1, this, or the launcher): the game's HUD is not drawn
+        // deadpool-port: Hide HUD (this, or the launcher): the game's HUD is not drawn
         // (vk_rasterizer.cpp, bbgpu_hud_hidden); the crosshair and menus stay.
-        Checkbox(BbSettings::MenuText("Hide HUD (F1)", "Скрыть интерфейс (F1)"), s.hide_hud);
-        Hint(BbSettings::MenuText("The game's HUD is not drawn; the crosshair and the menus still are. F1 in the game "
-                                  "turns it on and off.",
-                                  "Интерфейс игры не рисуется; прицел и меню остаются. F1 в игре включает и выключает."));
+        Checkbox(BbSettings::MenuText("Hide HUD", "Скрыть интерфейс"), s.hide_hud);
+        Hint(BbSettings::MenuText("The game's HUD is not drawn; the crosshair and the menus still are.",
+                                  "Интерфейс игры не рисуется; прицел и меню остаются."));
     }
     // deadpool-port: how a trophy shows when the game unlocks one (runtime_services.c trophy_record).
     if (ImGui::Button(BbSettings::MenuText("Show a test trophy", "Показать тестовый трофей"))) {
@@ -1405,13 +1404,6 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
         const bool down = event.type == SDL_EVENT_KEY_DOWN;
-        if (down && !event.key.repeat && event.key.key == SDLK_F1) {
-            auto& hide = BbSettings::Get().hide_hud;
-            hide = !hide;
-            BbSettings::Save();
-            std::printf("Hide HUD: %s\n", hide ? "on (F1 shows it)" : "off");
-            return true;
-        }
         if (down && !event.key.repeat &&
             (event.key.key == SDLK_INSERT || (is_open && event.key.key == SDLK_ESCAPE))) {
             SetOpen(event.key.key == SDLK_INSERT ? !is_open : false);

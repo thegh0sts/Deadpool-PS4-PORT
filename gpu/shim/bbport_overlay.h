@@ -40,7 +40,7 @@ bool TakePadRescan();
 /// The settings menu is open: the window shows the system cursor over it.
 bool MenuOpen();
 
-/// deadpool-port: Hide HUD is on (F1, or the menu's General > Other).
+/// deadpool-port: Hide HUD is on (the launcher, or the menu's General > Other).
 bool HudHiddenFlag();
 
 /// Any thread: a notice drawn over the game for a few seconds (v0.4: an unlocked trophy; kind is
