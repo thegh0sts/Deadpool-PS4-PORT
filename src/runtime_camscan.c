@@ -90,6 +90,8 @@ static void first_pass(int sign) {
         }
         at+=n;
     }
+    printf("Camera scan: %zu MB copied, turning\n",total>>20);
+    fflush(stdout);
     hold(sign,0,700);
     at=0;
     for (size_t r=0;r<ranges && at<total;++r) {
@@ -98,7 +100,10 @@ static void first_pass(int sign) {
         const unsigned char *now=(const unsigned char *)starts[r];
         int ok=0;
         for (size_t o=0;o+4<=n && cand_count<MAX_CANDIDATES;o+=4) {
-            if (!(o%CHUNK)) ok=readable(starts[r]+o,n-o<CHUNK ? n-o : CHUNK);
+            if (!(o%CHUNK)) {
+                const size_t m=n-o<CHUNK ? n-o : CHUNK;
+                ok=readable(starts[r]+o,m) && memcmp(copy+at+o,now+o,m)!=0; /* most of it never changed */
+            }
             if (!ok) { o+=CHUNK-4; continue; }
             int32_t a, b; memcpy(&a,copy+at+o,4); memcpy(&b,now+o,4);
             if (a==b) continue;
@@ -110,6 +115,7 @@ static void first_pass(int sign) {
     }
     free(copy);
     printf("Camera scan: %zu MB watched, %zu candidates after the first turn\n",total>>20,cand_count);
+    fflush(stdout);
 }
 
 /* Keep the candidates that moved with the stick (sign) or, with sign 0, held still. */
@@ -125,6 +131,7 @@ static void narrow(int sign, const char *what) {
     }
     cand_count=kept;
     printf("Camera scan: %zu candidates after %s\n",cand_count,what);
+    fflush(stdout);
 }
 
 static void pointer_paths(uintptr_t target) {
