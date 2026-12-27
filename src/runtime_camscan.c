@@ -40,7 +40,7 @@ static void sleep_ms(int ms) {
 #endif
 }
 
-enum { MAX_RANGES=4096, MAX_CANDIDATES=1<<20, CHUNK=1<<16 };
+enum { MAX_RANGES=4096, MAX_CANDIDATES=1<<22, CHUNK=1<<16 };
 static uintptr_t starts[MAX_RANGES], ends[MAX_RANGES];
 static size_t ranges;
 typedef struct { uintptr_t at; int32_t i; float f; uint8_t kind; /* 1 int, 2 float */ } Candidate;
@@ -119,7 +119,8 @@ static void first_pass(int sign) {
             int32_t a, b; memcpy(&a,copy+at+o,4); memcpy(&b,chunk+o%CHUNK,4);
             if (a==b) continue;
             float fa, fb; memcpy(&fa,&a,4); memcpy(&fb,&b,4);
-            uint8_t kind=int_moved(a,b,sign) ? 1 : float_moved(fa,fb,sign) ? 2 : 0;
+            (void)fa; (void)fb;
+            uint8_t kind=int_moved(a,b,sign) ? 1 : 0; /* the run with floats found only noise */
             if (kind) cands[cand_count++]=(Candidate){starts[r]+o,b,fb,kind};
         }
         at+=n;
@@ -170,25 +171,45 @@ static void pointer_paths(uintptr_t target) {
     if (!found) printf("Camera scan:   no path from the viewport client within 3 steps\n");
 }
 
+/* All 8-byte (pitch, yaw) pairs equal to the camera's, mod 65536: where the camera's rotation comes from. */
+enum { MAX_SOURCES=64 };
+static uintptr_t sources[MAX_SOURCES];
+static size_t source_count;
+static void find_sources(int32_t pitch, int32_t yaw, uintptr_t pov) {
+    static unsigned char chunk[CHUNK+8];
+    source_count=0;
+    for (size_t r=0;r<ranges && source_count<MAX_SOURCES;++r) {
+        for (uintptr_t at=starts[r];at<ends[r] && source_count<MAX_SOURCES;at+=CHUNK) {
+            const size_t m=ends[r]-at<CHUNK+8 ? ends[r]-at : CHUNK+8;
+            if (m<8 || !safe_read(chunk,at,m)) continue;
+            for (size_t o=0;o+8<=m && o<CHUNK;o+=4) {
+                int32_t p, y; memcpy(&p,chunk+o,4); memcpy(&y,chunk+o+4,4);
+                if (((p-pitch)&0xffff) || ((y-yaw)&0xffff)) continue;
+                if (at+o+4==pov) continue;
+                sources[source_count++]=at+o+4; /* the yaw's address */
+                if (source_count==MAX_SOURCES) break;
+            }
+        }
+    }
+}
+
+static int32_t read_int(uintptr_t at) { int32_t v=0; safe_read(&v,at,4); return v; }
+static void write_int(uintptr_t at, int32_t v) {
+#ifdef _WIN32
+    SIZE_T done=0; WriteProcessMemory(GetCurrentProcess(),(LPVOID)at,&v,4,&done);
+#else
+    memcpy((void *)at,&v,4);
+#endif
+}
+
 static void *scan(void *arg) {
     (void)arg;
     printf("Camera scan: started (hold nothing)\n");
     fflush(stdout);
-    /* The CPU-only heap first, then memory the GPU may share (the first scan found only 43 MB of the
-     * former: the game's heap is mapped GPU-visible too). */
     ranges=runtime_memory_cpu_ranges(starts,ends,MAX_RANGES,0);
     if (ranges>MAX_RANGES) ranges=MAX_RANGES;
-    const size_t cpu_only=ranges;
     size_t more=runtime_memory_cpu_ranges(starts+ranges,ends+ranges,MAX_RANGES-ranges,1);
     ranges+=more<MAX_RANGES-ranges ? more : MAX_RANGES-ranges;
-    for (size_t r=0;r<ranges;++r)
-        if (ends[r]-starts[r]>=(1u<<20))
-            printf("Camera scan: range %#llx +%llu MB%s\n",(unsigned long long)starts[r],(unsigned long long)((ends[r]-starts[r])>>20),r<cpu_only ? "" : " (GPU-visible)");
-    /* The image's own data too (globals). */
-    if (runtime_guest_image && ranges<MAX_RANGES) {
-        uint64_t size=0; uintptr_t image=runtime_probe_image(&size);
-        if (image && size) { starts[ranges]=image; ends[ranges]=image+size; ++ranges; }
-    }
     cands=malloc(sizeof(*cands)*MAX_CANDIDATES);
     cand_count=0;
     if (!cands) { running=0; return NULL; }
@@ -200,38 +221,53 @@ static void *scan(void *arg) {
     hold(1,0,700); narrow(1,"turning right");
     hold(-1,0,700); narrow(-1,"turning left");
     hold(0,0,500); narrow(0,"holding still");
-    printf("Camera scan: yaw candidates: %zu\n",cand_count);
-    const size_t show=cand_count<24 ? cand_count : 24;
-    for (size_t c=0;c<show;++c) {
-        const Candidate v=cands[c];
-        int32_t around[6]={0};
-        safe_read(around,v.at-8,24);
-        float faround[6]; memcpy(faround,around,sizeof(around));
-        printf("Camera scan: #%zu at %#llx (%s) = %d / %g; around it: %d %d [%d] %d %d | %g %g [%g] %g %g\n",c,(unsigned long long)v.at,
-               v.kind==1 ? "int" : "float",v.i,(double)v.f,around[0],around[1],around[2],around[3],around[4],
-               (double)faround[0],(double)faround[1],(double)faround[2],(double)faround[3],(double)faround[4]);
+    /* The camera's view (the last run: Location, then Pitch, Yaw, Roll as ints, then the FOV):
+     * a yaw candidate with a roll of 0 after it and an FOV of 20..170 after that. */
+    size_t povs=0;
+    uintptr_t pov[16];
+    for (size_t c=0;c<cand_count && povs<16;++c) {
+        int32_t w[3];
+        if (!safe_read(w,cands[c].at-4,12)) continue;
+        float fov; memcpy(&fov,&w[2],4);
+        (void)fov;
+        int32_t roll=read_int(cands[c].at+4); float f; int32_t fi=read_int(cands[c].at+8); memcpy(&f,&fi,4);
+        if (roll==0 && f>=20.0f && f<=170.0f) pov[povs++]=cands[c].at;
     }
-    /* Pitch: the same with the stick up and down, among the words beside each yaw candidate. */
-    int32_t before[24][32]; uintptr_t base[24];
-    for (size_t c=0;c<show;++c) {
-        base[c]=cands[c].at-64;
-        if (!safe_read(before[c],base[c],128)) memset(before[c],0,128);
+    printf("Camera scan: %zu yaw candidates, %zu look like the camera's view (yaw, roll 0, FOV)\n",cand_count,povs);
+    for (size_t v=0;v<povs;++v) {
+        const int32_t pitch=read_int(pov[v]-4), yaw=read_int(pov[v]);
+        int32_t fi=read_int(pov[v]+8); float fov; memcpy(&fov,&fi,4);
+        printf("Camera scan: view %zu at %#llx: pitch %d yaw %d FOV %g\n",v,(unsigned long long)pov[v],pitch,yaw,(double)fov);
     }
-    hold(0,1,500);
-    for (size_t c=0;c<show;++c) {
-        int32_t after[32];
-        if (!safe_read(after,base[c],128)) continue;
-        for (int w=0;w<32;++w) if (after[w]!=before[c][w]) {
-            float fb, fa; memcpy(&fb,&before[c][w],4); memcpy(&fa,&after[w],4);
-            printf("Camera scan: #%zu stick down: word %+d changed %d -> %d (%g -> %g)\n",c,(w-16)*4,before[c][w],after[w],(double)fb,(double)fa);
+    if (!povs) { printf("Camera scan: done (no camera view found)\n"); fflush(stdout); free(cands); cands=NULL; running=0; return NULL; }
+    /* Where the view's rotation comes from: the same (pitch, yaw) elsewhere; each one moved by an eighth
+     * of a turn, and the view watched. */
+    const int32_t pitch=read_int(pov[0]-4), yaw=read_int(pov[0]);
+    find_sources(pitch,yaw,pov[0]);
+    printf("Camera scan: %zu copies of the view's (pitch, yaw)\n",source_count);
+    fflush(stdout);
+    int steering=0;
+    for (size_t i=0;i<source_count;++i) {
+        const int32_t was=read_int(sources[i]), view_before=read_int(pov[0]);
+        write_int(sources[i],was+8192);
+        sleep_ms(300);
+        const int32_t view_after=read_int(pov[0]), now=read_int(sources[i]);
+        int32_t moved=(int32_t)(((view_after-view_before)%65536+65536)%65536); if (moved>32768) moved-=65536;
+        const int steers=moved>4000 && moved<12000;
+        printf("Camera scan: copy %zu at %#llx: view moved %d, the copy now %d%s\n",i,(unsigned long long)sources[i],moved,now-was,
+               steers ? "  <- STEERS THE CAMERA" : "");
+        if (steers) {
+            ++steering;
+            printf("Camera scan:   pitch beside it: %d (view %d)\n",read_int(sources[i]-4),read_int(pov[0]-4));
+            pointer_paths(sources[i]);
+            write_int(sources[i],read_int(sources[i])-8192);
+            sleep_ms(300);
+        } else if (now-was==8192) {
+            write_int(sources[i],was); /* not it: put back */
         }
+        fflush(stdout);
     }
-    hold(0,-1,500);
-    for (size_t c=0;c<show;++c) {
-        printf("Camera scan: #%zu pointer paths:\n",c);
-        pointer_paths(cands[c].at);
-    }
-    printf("Camera scan: done\n");
+    printf("Camera scan: done (%d steering the camera)\n",steering);
     fflush(stdout);
     free(cands); cands=NULL;
     running=0;
