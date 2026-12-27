@@ -198,11 +198,17 @@ output 3440x1440 + FSR 1. bbport.ini `output_res` is still only the (off) tempor
 
 ## Keyboard and mouse
 
-Controls tab, laid out like the Xbox 360 ports': Input (Input device: Auto / Controller / Keyboard and
-mouse = bbport.ini input_device=auto|controller|keyboard; Button prompts), Controller (player 1
-controller, dead zones, centre calibration, vibration=0), Keyboard and mouse (sensitivity, invert Y),
-Game (language). keyboard: player 1 ignores controllers and gets no rumble; controller: no keyboard
-or mouse. The older keyboard_mouse=0 still means controller; BB_KEYBOARD=0/1 overrides. Deadpool's own
+Controls tab, laid out like the Xbox 360 ports': Input (Input device = bbport.ini
+input_device=auto|keyboard|playstation|xbox), Controller (player 1 controller, dead zones, centre
+calibration, vibration=0; hidden for keyboard), Keyboard and mouse (sensitivity, invert Y; shown for
+auto and keyboard), Game (language). auto: everything at once; keyboard: player 1 ignores
+controllers; playstation / xbox: player 1 takes only that kind of controller (SDL gamepad type), no
+keyboard or mouse. There is no Button prompts setting any more: runtime_prompt_style() (0 PS, 1 Xbox,
+2 keyboard and mouse) follows the device, and in auto the input used last (note_active_device). The
+texture cache remembers every prompt texture it has seen and marks them CpuDirty when the style
+changes (TextureCache::RefreshPromptStyle, from FindImage), so they swap live. Keyboard prompts are
+drawn by tools/make_xbox_prompts.py for the default keys (a key.* line in bbport.ini doesn't change
+them). BB_KEYBOARD=0/1 overrides keyboard on/off. Deadpool's own
 default keys are in src/runtime_pad.c bind_defaults and, the same, in the launcher (kKeyActions, shown on
 the Buttons tab; Controls has the on/off switch, mouse sensitivity and invert Y; no rebinding in the
 launcher, the user asked for it to go): WASD move, mouse look, Space/Return jump, Mouse Left light, Mouse Right heavy,

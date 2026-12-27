@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the port's own Xbox button prompts and writes gpu/shim/bbport_button_art.h.
+"""Draws the port's own Xbox and keyboard-and-mouse button prompts and writes gpu/shim/bbport_button_art.h.
 
 Each picture replaces one of the game's PlayStation button textures (found by the XXH3 of its bytes
 in guest memory, BB_DUMP_TEXTURES), at the same size and format: BC3, one mip, rows of 4x4 blocks
@@ -9,7 +9,7 @@ Barlow Condensed (OFL); nothing comes from the game. Run: python3 tools/make_xbo
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT = ROOT / 'launcher/imgui/fonts/BarlowCondensed-ExtraBold.ttf'
@@ -126,28 +126,83 @@ def menu(size):  # Menu: three lines
     return im
 
 
-# The game's texture (XXH3 of its guest bytes, its size) -> the picture in its place.
+KEY_TOP = (40, 40, 46, 255)
+KEY_SIDE = (12, 12, 14, 255)
+KEY_RIM = (150, 150, 158, 255)
+
+
+def keycap(size, label, wide=False):
+    """A key seen from the front: a light rim, a dark top over a darker side, the key's name in white.
+    Wide keys (Space, Shift) fill the width at half the height."""
+    n = size * SS
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    x0, x1 = (n * 0.02, n * 0.98) if wide else (n * 0.08, n * 0.92)
+    y0, y1 = (n * 0.22, n * 0.78) if wide else (n * 0.08, n * 0.92)
+    r, side, w = n * 0.14, n * 0.08, max(2, round(n * 0.05))
+    d.rounded_rectangle((x0, y0, x1, y1), radius=r, fill=KEY_RIM)
+    d.rounded_rectangle((x0 + w, y0 + w, x1 - w, y1 - w), radius=r - w, fill=KEY_SIDE)
+    d.rounded_rectangle((x0 + w, y0 + w, x1 - w, y1 - w - side), radius=r - w, fill=KEY_TOP)
+    cy = (y0 + y1 - side) / 2
+    px = round(n * (0.30 if wide else 0.52 if len(label) == 1 else 0.36 if len(label) <= 3 else 0.27))
+    f = font(px)
+    while d.textbbox((0, 0), label, font=f)[2] > (x1 - x0) - 4 * w and px > 8:
+        px -= 2; f = font(px)
+    text_mid(d, n / 2, cy, label, px, WHITE)
+    return im
+
+
+def mouse(size, part):
+    """A mouse from above: part 'left' or 'right' lights that button, 'move' draws arrows beside it."""
+    n = size * SS
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    bw, bh = n * 0.50, n * 0.80
+    x0, y0 = (n - bw) / 2, (n - bh) / 2
+    x1, y1 = x0 + bw, y0 + bh
+    w = max(2, round(n * 0.05))
+    d.rounded_rectangle((x0, y0, x1, y1), radius=bw / 2, fill=KEY_RIM)
+    d.rounded_rectangle((x0 + w, y0 + w, x1 - w, y1 - w), radius=bw / 2 - w, fill=KEY_TOP)
+    split, mid = y0 + bh * 0.42, n / 2
+    if part in ('left', 'right'):  # the button: the top quarter of the body on its side
+        lit = Image.new('RGBA', (n, n), (0, 0, 0, 0)); ld = ImageDraw.Draw(lit)
+        ld.rounded_rectangle((x0 + w, y0 + w, x1 - w, y1 - w), radius=bw / 2 - w, fill=WHITE)
+        mask = Image.new('L', (n, n), 0); md = ImageDraw.Draw(mask)
+        md.rectangle((x0, y0, mid, split) if part == 'left' else (mid, y0, x1, split), fill=255)
+        im.paste(lit, (0, 0), ImageChops.multiply(lit.split()[3], mask))
+    d.line((x0 + w, split, x1 - w, split), fill=KEY_RIM, width=w)
+    d.line((mid, y0 + w, mid, split), fill=KEY_RIM, width=w)
+    ww, wh = n * 0.05, n * 0.09
+    d.rounded_rectangle((mid - ww, y0 + bh * 0.15, mid + ww, y0 + bh * 0.15 + wh * 2), radius=ww, fill=KEY_RIM)
+    if part == 'move':  # arrows left and right of it
+        k = n * 0.09
+        for dx in (-1, 1):
+            tx = mid + dx * (bw / 2 + n * 0.20)
+            d.polygon([(tx, n / 2), (tx - dx * k * 1.5, n / 2 - k), (tx - dx * k * 1.5, n / 2 + k)], fill=WHITE)
+    return im
+
+
+# The game's texture (XXH3 of its guest bytes, its size) -> the Xbox picture and the keyboard-and-mouse one
+# (the port's default keys, src/runtime_pad.c bind_defaults) in its place.
 PROMPTS = [
-    ('cross',        0x6bd50c5192ddf569, 64, lambda s: face_button(s, 'A')),
-    ('cross_small',  0x04865c8d3b5b0105, 32, lambda s: face_button(s, 'A')),
-    ('circle',       0x9461e058d8875ae1, 64, lambda s: face_button(s, 'B')),
-    ('circle_small', 0xb60522904ad66155, 32, lambda s: face_button(s, 'B')),
+    ('cross',        0x6bd50c5192ddf569, 64, lambda s: face_button(s, 'A'), lambda s: keycap(s, 'SPACE', True)),
+    ('cross_small',  0x04865c8d3b5b0105, 32, lambda s: face_button(s, 'A'), lambda s: keycap(s, 'SPACE', True)),
+    ('circle',       0x9461e058d8875ae1, 64, lambda s: face_button(s, 'B'), lambda s: keycap(s, 'SHIFT', True)),
+    ('circle_small', 0xb60522904ad66155, 32, lambda s: face_button(s, 'B'), lambda s: keycap(s, 'SHIFT', True)),
     # The game's highlighted Circle (a glow ring around a smaller button): a plain full-size B, so
     # it matches A beside it.
-    ('circle_glow',  0x9cf1b547377fa198, 64, lambda s: face_button(s, 'B')),
-    ('square',       0x4915b4b3f3b90914, 32, lambda s: face_button(s, 'X')),
-    ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y')),
-    ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False)),
-    ('r2',           0x675c660427e25340, 32, lambda s: shoulder(s, 'RT', True)),
-    ('l2',           0x683b3421d77e38fd, 32, lambda s: shoulder(s, 'LT', True)),
-    ('lstick',       0x7e3fa12bd7005da6, 32, lambda s: stick(s, 'LS')),
-    ('rstick',       0x4d138e348231d6f3, 32, lambda s: stick(s, 'RS')),
-    ('r3',           0x937edd070695a2b8, 32, lambda s: stick(s, 'RS')),
-    ('dpad_up',      0x92574a01a7ab2c1d, 64, lambda s: dpad(s, 'up')),
-    ('dpad_down',    0x1b488c132fbf52c9, 64, lambda s: dpad(s, 'down')),
-    ('dpad_right',   0xc7f23532a780de53, 64, lambda s: dpad(s, 'right')),
-    ('touchpad',     0x1e58edb5fb5dba20, 32, view),
-    ('options',      0xfba47c5c9d31b739, 32, menu),
+    ('circle_glow',  0x9cf1b547377fa198, 64, lambda s: face_button(s, 'B'), lambda s: keycap(s, 'SHIFT', True)),
+    ('square',       0x4915b4b3f3b90914, 32, lambda s: face_button(s, 'X'), lambda s: mouse(s, 'left')),
+    ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y'), lambda s: mouse(s, 'right')),
+    ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False), lambda s: keycap(s, 'E')),
+    ('r2',           0x675c660427e25340, 32, lambda s: shoulder(s, 'RT', True), lambda s: keycap(s, 'F')),
+    ('l2',           0x683b3421d77e38fd, 32, lambda s: shoulder(s, 'LT', True), lambda s: keycap(s, 'Q')),
+    ('lstick',       0x7e3fa12bd7005da6, 32, lambda s: stick(s, 'LS'), lambda s: keycap(s, 'WASD')),
+    ('rstick',       0x4d138e348231d6f3, 32, lambda s: stick(s, 'RS'), lambda s: mouse(s, 'move')),
+    ('r3',           0x937edd070695a2b8, 32, lambda s: stick(s, 'RS'), lambda s: keycap(s, 'C')),
+    ('dpad_up',      0x92574a01a7ab2c1d, 64, lambda s: dpad(s, 'up'), lambda s: keycap(s, 'T')),
+    ('dpad_down',    0x1b488c132fbf52c9, 64, lambda s: dpad(s, 'down'), lambda s: keycap(s, '3')),
+    ('dpad_right',   0xc7f23532a780de53, 64, lambda s: dpad(s, 'right'), lambda s: keycap(s, '2')),
+    ('touchpad',     0x1e58edb5fb5dba20, 32, view, lambda s: keycap(s, 'TAB')),
+    ('options',      0xfba47c5c9d31b739, 32, menu, lambda s: keycap(s, 'ESC')),
 ]
 
 
@@ -208,31 +263,33 @@ def bc3(img):
 
 
 def main():
-    lines = ['// Generated by tools/make_xbox_prompts.py: the port\'s own Xbox button prompts (drawn from shapes',
+    lines = ['// Generated by tools/make_xbox_prompts.py: the port\'s own Xbox and keyboard-and-mouse button prompts (drawn from shapes',
              '// and Barlow Condensed, OFL). Each replaces one PlayStation button texture of the game, matched by',
              '// the XXH3 of its guest bytes; BC3, one mip, blocks in rows. Do not edit: run the tool.',
              '#pragma once', '#include <cstdint>', '', 'namespace BbButtonArt {',
-             'struct Prompt { std::uint64_t ps_hash; std::uint32_t size; const char* name; const unsigned char* bc3; std::uint32_t bytes; };']
+             'struct Prompt { std::uint64_t ps_hash; std::uint32_t size; const char* name; const unsigned char* bc3; std::uint32_t bytes; const unsigned char* kbm; };']
     previews = []
-    for name, h, size, make in PROMPTS:
-        img = render(make, size)
-        data = bc3(img)
-        assert len(data) == size * size, (name, len(data))
-        previews.append(img)
-        body = ','.join(f'0x{b:02x}' for b in data)
-        lines.append(f'inline constexpr unsigned char k_{name}[{len(data)}] = {{{body}}};')
+    for name, h, size, make, make_kbm in PROMPTS:
+        for suffix, maker in (('', make), ('_kbm', make_kbm)):
+            img = render(maker, size)
+            data = bc3(img)
+            assert len(data) == size * size, (name, len(data))
+            previews.append(img)
+            body = ','.join(f'0x{b:02x}' for b in data)
+            lines.append(f'inline constexpr unsigned char k_{name}{suffix}[{len(data)}] = {{{body}}};')
     lines.append('inline constexpr Prompt Prompts[] = {')
-    for name, h, size, make in PROMPTS:
-        lines.append(f'    {{0x{h:016x}ull, {size}, "{name}", k_{name}, {size * size}}},')
+    for name, h, size, make, make_kbm in PROMPTS:
+        lines.append(f'    {{0x{h:016x}ull, {size}, "{name}", k_{name}, {size * size}, k_{name}_kbm}},')
     lines += ['};', '} // namespace BbButtonArt', '']
     (ROOT / 'gpu/shim/bbport_button_art.h').write_text('\n'.join(lines))
     if len(sys.argv) > 2 and sys.argv[1] == '--preview':
-        cell = 192
-        sheet = Image.new('RGB', (cell * len(previews), cell), (40, 40, 40))
+        cell = 128
+        cols = len(previews) // 2
+        sheet = Image.new('RGB', (cell * cols, cell * 2), (40, 40, 40))
         for i, p in enumerate(previews):
             im = Image.fromarray(np.clip(p, 0, 255).astype(np.uint8), 'RGBA').resize((cell, cell), Image.NEAREST)
             bg = Image.new('RGBA', (cell, cell), (40, 40, 40, 255)); bg.alpha_composite(im)
-            sheet.paste(bg.convert('RGB'), (i * cell, 0))
+            sheet.paste(bg.convert('RGB'), ((i // 2) * cell, (i % 2) * cell))
         sheet.save(sys.argv[2])
 
 

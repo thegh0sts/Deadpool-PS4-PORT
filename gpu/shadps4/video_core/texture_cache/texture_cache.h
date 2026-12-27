@@ -110,6 +110,8 @@ public:
 
     /// Invalidates any image in the logical page range.
     void InvalidateMemory(VAddr addr, size_t size);
+    /// deadpool-port: the button prompts again after the input device's style changed.
+    void RefreshPromptStyle();
 
     /// Marks an image as dirty if it exists at the provided address.
     void InvalidateMemoryFromGPU(VAddr address, size_t max_size);

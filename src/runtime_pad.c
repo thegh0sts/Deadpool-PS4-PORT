@@ -309,6 +309,21 @@ static int gamepad_active(SDL_Gamepad *g) {
     for (size_t a=0;a<sizeof(axes)/sizeof(*axes);++a) { int v=SDL_GetGamepadAxis(g,axes[a]); if (v>12000 || v<-12000) return 1; }
     return SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)>8000 || SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>8000;
 }
+/* deadpool-port: the input settings (bbport.ini, load_bindings). */
+enum { DEVICE_AUTO, DEVICE_KEYBOARD, DEVICE_PLAYSTATION, DEVICE_XBOX };
+static int keyboard_mouse_setting=1, device_setting=DEVICE_AUTO, vibration_setting=1, mouse_sensitivity=100, mouse_invert_y;
+static int bindings_ready;
+static void load_bindings(void);
+/* deadpool-port: input_device=playstation / xbox: player 1 takes only that kind of controller. */
+static int pad_type_is_xbox(SDL_GamepadType t) { return t==SDL_GAMEPAD_TYPE_XBOX360 || t==SDL_GAMEPAD_TYPE_XBOXONE; }
+static int pad_type_is_playstation(SDL_GamepadType t) {
+    return t==SDL_GAMEPAD_TYPE_PS3 || t==SDL_GAMEPAD_TYPE_PS4 || t==SDL_GAMEPAD_TYPE_PS5;
+}
+static int pad_allowed(SDL_JoystickID id) {
+    const SDL_GamepadType t=SDL_GetGamepadTypeForID(id);
+    return device_setting==DEVICE_PLAYSTATION ? pad_type_is_playstation(t) : device_setting==DEVICE_XBOX ? pad_type_is_xbox(t) :
+           device_setting!=DEVICE_KEYBOARD;
+}
 /* The chosen gamepad, else the first while it is not connected (checked again every second, it
  * is taken as soon as it connects); the controller used last takes over (below); called under lock. */
 static SDL_Gamepad *current_gamepad(void) {
@@ -316,6 +331,8 @@ static SDL_Gamepad *current_gamepad(void) {
     if (!sdl_ready) sdl_ready = SDL_WasInit(SDL_INIT_GAMEPAD) ? 1 : SDL_InitSubSystem(SDL_INIT_GAMEPAD) ? 1 : -1;
     if (sdl_ready<0) return NULL;
     if (gamepad && !SDL_GamepadConnected(gamepad)) { SDL_CloseGamepad(gamepad); gamepad=NULL; }
+    if (!bindings_ready) { load_bindings(); bindings_ready=1; }
+    if (gamepad && !pad_allowed(SDL_GetGamepadID(gamepad))) { SDL_CloseGamepad(gamepad); gamepad=NULL; }
     const uint64_t now=now_us();
     refresh_ports(now);
     const char *want=preferred_gamepad();
@@ -341,7 +358,7 @@ static SDL_Gamepad *current_gamepad(void) {
         last_scan=now;
         int count=0, pick=-1;
         SDL_JoystickID *ids=SDL_GetGamepads(&count);
-        for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want) && !claimed_by_other_port(ids[i],0)) pick=i;
+        for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want) && pad_allowed(ids[i]) && !claimed_by_other_port(ids[i],0)) pick=i;
         if (requested || (((want ? pick<0 : count==0) || port_missing) && rescan_due)) { /* the plain scan found nothing usable */
             last_reinit=now;
             SDL_free(ids); ids=NULL;
@@ -351,7 +368,7 @@ static SDL_Gamepad *current_gamepad(void) {
             ids=SDL_GetGamepads(&count);
             if (requested) printf("Runtime: controllers re-enumerated on request: %d found\n",count);
             else if (reinits++<3) printf("Runtime: %s; devices re-enumerated: %d found\n",want && pick<0 ? "chosen gamepad not seen" : "no gamepad or a port's controller missing",count);
-            for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want)) pick=i;
+            for (int i=0; want && ids && i<count && pick<0; ++i) if (is_preferred(ids[i],want) && pad_allowed(ids[i])) pick=i;
             /* Found what was missing: attempts start over; else one more miss, the last one reported. */
             int still_missing=(want ? pick<0 : count==0);
             for (int p=1;p<PORTS && !still_missing;++p) if (ports[p].want[0] && !ports[p].pad) {
@@ -362,7 +379,7 @@ static SDL_Gamepad *current_gamepad(void) {
             else if (++attempts==PAD_RESCAN_ATTEMPTS)
                 printf("Runtime: a bound controller was not found in %d rescans: treated as disconnected (the in-game menu's Rescan controllers tries again)\n",PAD_RESCAN_ATTEMPTS);
         }
-        if (pick<0 && !gamepad && ids) for (int i=0;i<count && pick<0;++i) if (!claimed_by_other_port(ids[i],0)) pick=i;
+        if (pick<0 && !gamepad && ids) for (int i=0;i<count && pick<0;++i) if (pad_allowed(ids[i]) && !claimed_by_other_port(ids[i],0)) pick=i;
         if (pick>=0 && (!gamepad || SDL_GetGamepadID(gamepad)!=ids[pick])) {
             if (gamepad) SDL_CloseGamepad(gamepad);
             gamepad=SDL_OpenGamepad(ids[pick]);
@@ -388,7 +405,7 @@ static SDL_Gamepad *current_gamepad(void) {
         for (int i=0;i<other_count;++i) if (others[i] && !SDL_GamepadConnected(others[i])) { others[i]=NULL; }
         for (int i=0; ids && i<count; ++i) {
             if (gamepad && SDL_GetGamepadID(gamepad)==ids[i]) continue;
-            if (claimed_by_other_port(ids[i],0)) continue;
+            if (claimed_by_other_port(ids[i],0) || !pad_allowed(ids[i])) continue;
             int known=0;
             for (int j=0;j<other_count;++j) if (others[j] && SDL_GetGamepadID(others[j])==ids[i]) known=1;
             if (!known) {
@@ -424,8 +441,9 @@ static SDL_Gamepad *current_gamepad(void) {
  * add to the gamepad's, a held move/look key moves the stick all the way.
  * deadpool-port: key names also take the mouse: Mouse Left, Mouse Right, Mouse Middle, Mouse 4,
  * Mouse 5, Wheel Up, Wheel Down (a wheel notch is a short press). The mouse's movement is the right
- * stick while the game window holds it. input_device=auto (both), controller (no keyboard and
- * mouse) or keyboard (player 1 ignores controllers); vibration=0 turns rumble off;
+ * stick while the game window holds it. input_device=auto (any, the prompts follow the one used
+ * last), keyboard (player 1 ignores controllers), playstation or xbox (that kind of controller
+ * only, no keyboard and mouse); vibration=0 turns rumble off;
  * mouse_sensitivity=<percent> (100) and mouse_invert_y=1 shape the look. */
 enum {
     IN_CROSS, IN_CIRCLE, IN_SQUARE, IN_TRIANGLE, IN_L1, IN_R1, IN_L2, IN_R2, IN_L3, IN_R3,
@@ -453,7 +471,6 @@ static const char *const mouse_names[KEY_END-KEY_MOUSE_LEFT]={
 typedef struct { int key_count, pad_count; int keys[MAX_BIND]; int pad[MAX_BIND]; } Binding;
 static Binding bindings[IN_COUNT];
 static int bindings_ready;
-static int keyboard_mouse_setting=1, controller_setting=1, vibration_setting=1, mouse_sensitivity=100, mouse_invert_y;
 
 static void bind_defaults(void) {
     /* deadpool-port: Deadpool's actions (the launcher's Keyboard tab shows the same defaults). The
@@ -510,8 +527,8 @@ static void load_bindings(void) {
         if (!strncmp(line,"keyboard_mouse=",15)) { keyboard_mouse_setting=atoi(line+15)!=0; continue; } /* before input_device */
         if (!strncmp(line,"input_device=",13)) {
             const char *v=line+13;
-            keyboard_mouse_setting=strncmp(v,"controller",10)!=0;
-            controller_setting=strncmp(v,"keyboard",8)!=0;
+            device_setting=!strncmp(v,"keyboard",8) ? DEVICE_KEYBOARD : !strncmp(v,"playstation",11) ? DEVICE_PLAYSTATION :
+                           !strncmp(v,"xbox",4) ? DEVICE_XBOX : DEVICE_AUTO;
             continue;
         }
         if (!strncmp(line,"vibration=",10)) { vibration_setting=atoi(line+10)!=0; continue; }
@@ -622,6 +639,18 @@ static void apply_keyboard(PadData *d, const bool *k) {
     d->right_y=key_axis(d->right_y,key_down(k,IN_LOOK_UP),key_down(k,IN_LOOK_DOWN));
 }
 
+/* deadpool-port: the input used last (Auto's button prompts): 0 PlayStation, 1 Xbox, 2 keyboard and mouse. */
+static volatile int last_style=-1;
+static void note_active_device(SDL_Gamepad *g, const bool *k) {
+    if (g && gamepad_active(g)) { last_style=pad_type_is_xbox(SDL_GetGamepadType(g)) ? 1 : 0; return; }
+    if (!k) return;
+    int n=0;
+    const bool *all=SDL_GetKeyboardState(&n);
+    int used=mouse_buttons!=0;
+    for (int i=0;i<n && !used;++i) used=all[i];
+    if (!used) { float vx=0, vy=0; bbgpu_mouse_velocity(0.020,&vx,&vy); used=vx*vx+vy*vy>400.0f*400.0f; }
+    if (used) last_style=2;
+}
 static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *cal) {
     memset(d,0,sizeof(*d));
     d->left_x=d->left_y=d->right_x=d->right_y=128;
@@ -664,6 +693,7 @@ static void sample_host_from(PadData *d, SDL_Gamepad *g, int keyboard, PadCal *c
         if (touch_right) touch_click(d,1);
     }
     if (k) apply_keyboard(d,k);
+    if (keyboard) note_active_device(g,k);
 }
 /* deadpool-port: keyboard and mouse are on unless input_device=controller (bbport.ini); BB_KEYBOARD=0/1
  * overrides it. */
@@ -672,7 +702,7 @@ static int keyboard_enabled(void) {
     if (on<0) {
         if (!bindings_ready) { load_bindings(); bindings_ready=1; }
         const char *e=getenv("BB_KEYBOARD");
-        on=e && e[0] ? e[0]=='1' : keyboard_mouse_setting;
+        on=e && e[0] ? e[0]=='1' : keyboard_mouse_setting && (device_setting==DEVICE_AUTO || device_setting==DEVICE_KEYBOARD);
         printf("Runtime: keyboard and mouse %s (mouse sensitivity %d%%%s)\n",on ? "on" : "off",mouse_sensitivity,
                mouse_invert_y ? ", inverted" : "");
     }
@@ -682,7 +712,7 @@ static int keyboard_enabled(void) {
 int runtime_mouse_wanted(void) { return keyboard_enabled(); }
 static void sample_host(PadData *d) {
     SDL_Gamepad *g=current_gamepad();
-    if (keyboard_enabled() && !controller_setting) g=NULL; /* input_device=keyboard */
+    if (device_setting==DEVICE_KEYBOARD) g=NULL;
     sample_host_from(d,g,keyboard_enabled(),&cals[0]);
 }
 /* Ports 2..4: their own gamepad only, no keyboard, no scripted input. */
@@ -853,6 +883,17 @@ int runtime_pad_is_xbox(void) {
     pthread_mutex_unlock(&lock);
     return result;
 }
+/* deadpool-port: the game's button prompts: 0 PlayStation, 1 Xbox, 2 keyboard and mouse. A fixed input
+ * device gives its own; Auto the input used last (before any, the controller's kind, else the keyboard). */
+int runtime_prompt_style(void) {
+    if (!bindings_ready) { pthread_mutex_lock(&lock); if (!bindings_ready) { load_bindings(); bindings_ready=1; } pthread_mutex_unlock(&lock); }
+    if (device_setting==DEVICE_KEYBOARD) return 2;
+    if (device_setting==DEVICE_PLAYSTATION) return 0;
+    if (device_setting==DEVICE_XBOX) return 1;
+    if (last_style>=0) return last_style;
+    const int xbox=runtime_pad_is_xbox();
+    return xbox<0 ? (keyboard_enabled() ? 2 : 0) : xbox;
+}
 static ABI int32_t pad_init(void) { pthread_mutex_lock(&lock); initialized=1; pthread_mutex_unlock(&lock); return 0; }
 /* Handles are the user ids: 1 is the player's port, 2..4 the split-screen ports while assigned. */
 static int handle_open(int32_t handle) {
@@ -914,7 +955,7 @@ static ABI int32_t pad_vibration(int32_t handle, const uint8_t *param) {
     if (!param) return ERR_INVALID_ARG;
     pthread_mutex_lock(&lock);
     SDL_Gamepad *g=handle==PAD_HANDLE ? current_gamepad() : port_gamepad(handle-1);
-    if (g && vibration_setting && (handle!=PAD_HANDLE || controller_setting)) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
+    if (g && vibration_setting) SDL_RumbleGamepad(g,(uint16_t)(param[0]*257),(uint16_t)(param[1]*257),1000);
     pthread_mutex_unlock(&lock);
     return 0;
 }

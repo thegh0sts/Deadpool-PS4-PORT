@@ -429,10 +429,7 @@ int NearestOf(const int* values, int count, int value) {
 
 // The settings of launcher.ini (the Windows launcher's file) and, for the game's own ones, bbport.ini
 // (kPortKeys): the launcher reads both into one Ini and writes each key back to its own file.
-const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov", "button_prompts"};
-// bbport.ini button_prompts: the game's button pictures (gpu/shim BbSettings::ButtonPromptKeys).
-const char* const kPromptNames[] = {"Auto", "PlayStation", "Xbox"};
-const char* const kPromptIds[] = {"auto", "playstation", "xbox"};
+const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov"};
 bool IsPortKey(const std::string& key) {
     for (const char* k : kPortKeys) if (key == k) return true;
     return false;
@@ -450,7 +447,6 @@ struct Settings {
     std::string monitor_name;  // Monitor: 0 the primary, else its number in SDL's order (launcher.ini display = BB_DISPLAY), and its name
     int monitor = 0;
     int fov = kFovNormal;
-    int prompts = 0;  // kPromptIds
     bool update_never = true, menu_trace = false, validation = false, dark = true;
     bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true, skip_logos = false;
 
@@ -479,7 +475,6 @@ struct Settings {
         display = IndexOf(Displays(render).ids, Displays(render).count, ini.Get("output_size"), 0);
         fps = IndexOf(kFpsLimits, Count(kFpsLimits), ini.Get("fps_limit"), kFpsNormal);
         fov = IndexOf(kFovIds, Count(kFovIds), ini.Get("fov"), kFovNormal);
-        prompts = IndexOf(kPromptIds, Count(kPromptIds), ini.Get("button_prompts"), 0);
         present = IndexOf(kPresentIds, Count(kPresentIds), ini.Get("present_mode"), 0);
         // temporal, else the keys of v0.3 test builds before it (fsr1=0 was off); unset is FSR 1.
         const std::string temporal = ini.Get("temporal");
@@ -511,7 +506,6 @@ struct Settings {
         ini.Set("output_size", Displays(render).ids[display]);
         ini.Set("fps_limit", kFpsLimits[fps]);
         ini.Set("fov", kFovIds[fov]);
-        ini.Set("button_prompts", kPromptIds[prompts]);
         ini.Set("present_mode", kPresentIds[present]);
         ini.Set("temporal", kUpscalerIds[upscaler]);
         ini.Set("fullscreen", fullscreen ? "1" : "0");
@@ -2213,12 +2207,11 @@ private:
         } else if (tab == 2) {
             // Laid out as the Xbox 360 ports' Controls: the input first, then each device's own settings.
             Head("Input");
-            if (SliderRow("Input device", "Auto: a controller and the keyboard and mouse at once.", &device_, kDeviceNames, Count(kDeviceNames), 0)) {
+            if (SliderRow("Input device", "The buttons on screen follow it.", &device_, kDeviceNames, Count(kDeviceNames), 0)) {
                 RemovePortLine("keyboard_mouse");  // the earlier switch
                 if (device_ == 0) RemovePortLine("input_device"); else SetPortValue(places_.data, "input_device", kDeviceIds[device_]);
             }
-            SliderRow("Button prompts", "The buttons the game shows.", &settings_.prompts, kPromptNames, Count(kPromptNames), normal.prompts);
-            if (device_ != 2) {
+            if (device_ != 1) {
                 Head("Controller");
                 ControllerRow();
                 SliderRow("Stick dead zone", "How far a stick moves before the game notices.", &settings_.dead_inner, kDeadNames, Count(kDeadNames), normal.dead_inner);
@@ -2228,7 +2221,7 @@ private:
                     if (vibration_) RemovePortLine("vibration"); else SetPortValue(places_.data, "vibration", "0");
                 }
             }
-            if (device_ != 1) {
+            if (device_ == 0 || device_ == 1) {
                 Head("Keyboard and mouse");
                 MouseRows();
             }
@@ -2311,7 +2304,7 @@ private:
             settings_.fov = normal.fov;
             for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
         } else if (tab == 2) {
-            settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language; settings_.prompts = normal.prompts;
+            settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language;
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
             device_ = 0; vibration_ = true; invert_y_ = false; sens_ = kSensNormal;
             for (const char* k : {"keyboard_mouse", "input_device", "vibration", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
@@ -2440,7 +2433,7 @@ private:
             {"Player 1 controller", "Automatic picks a connected controller for you. Choose one by name if you have more than one. The keyboard doesn't control the game for now."},
             {"Stick dead zone", "Raise it if Deadpool moves on his own with the stick let go (a drifting stick)."},
             {"Full turn at", "Below full range, a stick reaches its full turn before its edge: useful with worn sticks."},
-            {"Button prompts", "Auto shows Xbox buttons (A, B, X, Y, LB, RT, LS, View, Menu) when your controller is an Xbox one, and PlayStation buttons otherwise. The Xbox pictures are the port's own, drawn in the game's style."},
+            {"Input device", "Auto takes a controller and the keyboard and mouse at once, and the game's buttons change to the one you used last. Keyboard and mouse ignores controllers; PlayStation or Xbox takes only that kind of controller. The Xbox and keyboard pictures are the port's own, drawn in the game's style."},
             {"Stick centre calibration", "Reads where each stick rests when the game starts and takes that as its centre."},
             {"Game language", "The language the game starts in: the European edition's five."},
             {"Game folder", "The folder of your own PS4 dump, with eboot.bin in it: " GAME_TITLES "."},
@@ -2504,7 +2497,7 @@ private:
         } else if (tab_ == 6) {
             Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts, with the ") +
                     (ShowXbox() ? "Xbox button first, then the PlayStation one" : "PlayStation button first, then the Xbox one") +
-                    " (Controls > Button prompts), then the keyboard and mouse. To change the keys, use the Keyboard tab.", {});
+                    " (Controls > Input device), then the keyboard and mouse.", {});
         } else if (tab_ == 3) {
             pc();
             Explain("About these folders", "Point at a setting to see what it does. The launcher remembers the game folder for every profile.", {});
@@ -2518,8 +2511,8 @@ private:
                  G_UP, G_DOWN, G_LEFT, G_RIGHT, G_TOUCHPAD, G_OPTIONS };
     struct Binding { Glyph glyph; const char* action; const char* hint; };
     bool ShowXbox() const {
-        if (settings_.prompts == 1) return false;
-        if (settings_.prompts == 2) return true;
+        if (device_ == 2) return false;
+        if (device_ == 3) return true;
         bool xbox = false;  // Auto: the first controller connected
         int count = 0;
         if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
@@ -2739,7 +2732,7 @@ private:
             {G_TOUCHPAD, "Weapons and upgrades", "Weapon select and the upgrade menu."},
             {G_OPTIONS, "Pause", "The pause menu."},
         };
-        // Both controllers' buttons, side by side: the one Button prompts picks first.
+        // Both controllers' buttons, side by side: the input device's first.
         const bool xbox = ShowXbox();
         const auto group = [&](const char* head, const auto& list) {
             Head(head);
@@ -2790,8 +2783,8 @@ private:
     static constexpr const char* kSensNames[] = {"25%", "50%", "75%", "100%", "125%", "150%", "200%", "250%", "300%"};
     static constexpr int kSensValues[] = {25, 50, 75, 100, 125, 150, 200, 250, 300}, kSensNormal = 3;
     std::vector<std::string> keys_[std::size(kKeyActions)];
-    static constexpr const char* kDeviceNames[] = {"Auto", "Controller", "Keyboard and mouse"};
-    static constexpr const char* kDeviceIds[] = {"auto", "controller", "keyboard"};
+    static constexpr const char* kDeviceNames[] = {"Auto", "Keyboard and mouse", "PlayStation", "Xbox"};
+    static constexpr const char* kDeviceIds[] = {"auto", "keyboard", "playstation", "xbox"};
     bool vibration_ = true, invert_y_ = false;
     int device_ = 0;
     int sens_ = kSensNormal;
@@ -2828,7 +2821,7 @@ private:
             const std::string key = std::string("key.") + kKeyActions[i].input;
             keys_[i] = SplitKeys(HasPortLine(key) ? PortValue(places_.data, key) : kKeyActions[i].normal);
         }
-        device_ = IndexOf(kDeviceIds, Count(kDeviceIds), PortValue(places_.data, "input_device"), PortValue(places_.data, "keyboard_mouse") == "0" ? 1 : 0);
+        device_ = IndexOf(kDeviceIds, Count(kDeviceIds), PortValue(places_.data, "input_device"), 0);
         vibration_ = PortValue(places_.data, "vibration") != "0";
         invert_y_ = PortValue(places_.data, "mouse_invert_y") == "1";
         const std::string sens = PortValue(places_.data, "mouse_sensitivity");

@@ -904,20 +904,7 @@ void Menu() {
     // runtime logs the matching user in and reads that pad for it. Port 1 is the player.
     if (ImGui::BeginTabItem(BbSettings::MenuText("Controllers", "Контроллеры"))) {
     // deadpool-port: single-player; only port 1 (the player's controller) is offered.
-    MenuSection(BbSettings::MenuText("Button prompts", "Кнопки на экране"));
-    {
-        int mode = std::clamp(s.button_prompts.load(), 0, BbSettings::ButtonPromptCount - 1);
-        const char* names[BbSettings::ButtonPromptCount];
-        for (int p = 0; p < BbSettings::ButtonPromptCount; ++p)
-            names[p] = BbSettings::MenuText(BbSettings::ButtonPromptNames[p], BbSettings::ButtonPromptNamesRu[p]);
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
-        const bool moved = ImGui::Combo(BbSettings::MenuText("Button prompts##prompts", "Кнопки##prompts"), &mode, names,
-                                        BbSettings::ButtonPromptCount);
-        Store(s.button_prompts, mode, moved);
-        Hint(BbSettings::MenuText("The buttons the game shows. Changes show on the next menu or level; restart "
-                                  "the game to see them everywhere.",
-                                  "Какие кнопки показывает игра. Видно в следующем меню или уровне."));
-    }
+    // deadpool-port: the button prompts follow the input device (the launcher's Controls, runtime_prompt_style).
     MenuSection(BbSettings::MenuText("Controller", "Контроллер"));
     {
         int count = 0;

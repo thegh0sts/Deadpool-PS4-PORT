@@ -6,7 +6,7 @@
 #include <xxhash.h>
 #include "bbport_button_art.h"
 #include "bbport_settings.h"
-extern "C" int runtime_pad_is_xbox(void); // src/runtime_pad.c
+extern "C" int runtime_prompt_style(void); // src/runtime_pad.c: 0 PlayStation, 1 Xbox, 2 keyboard and mouse
 
 #include "bbport_toggles.h"
 #include "bbport_free_check.h"
@@ -615,6 +615,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
     ASSERT(info.guest_address != 0);
 
     std::scoped_lock lock{mutex};
+    RefreshPromptStyle();
 
     u64 key_hash = info.guest_address ^ info.guest_size << 17 ^ u64(info.pixel_format) << 40 ^
                    u64(info.size.width) << 24 ^ info.size.height ^ u64(desc.type) << 58 ^
@@ -973,20 +974,16 @@ static void DumpSmallTexture(const ImageInfo& info) {
     }
 }
 
-// deadpool-port: Xbox button prompts. The game's PlayStation button pictures (BC3, one mip, 32 or
-// 64 px) are known by the XXH3 of their guest bytes; with Xbox prompts on (bbport.ini
-// button_prompts=xbox, or auto with an Xbox controller as player 1) the port's own picture of the
-// same size and format (gpu/shim/bbport_button_art.h, tools/make_xbox_prompts.py) is uploaded in its
-// place. The setting is read when the game uploads the picture (a new menu or level).
-static const BbButtonArt::Prompt* XboxPrompt(const ImageInfo& info) {
+// deadpool-port: button prompts. The game's PlayStation button pictures (BC3, one mip, 32 or 64 px)
+// are known by the XXH3 of their guest bytes; with Xbox or keyboard-and-mouse prompts (the input
+// device, runtime_prompt_style) the port's own picture of the same size and format
+// (gpu/shim/bbport_button_art.h, tools/make_xbox_prompts.py) is uploaded in its place. The pictures
+// seen are remembered, so a change of style (Auto: the input used last) uploads them again (FindImage).
+static const BbButtonArt::Prompt* MatchPrompt(const ImageInfo& info) {
     if (info.pixel_format != vk::Format::eBc3UnormBlock || info.resources.levels != 1 ||
         info.resources.layers != 1 || info.size.width != info.size.height ||
         (info.size.width != 32 && info.size.width != 64) ||
         info.guest_size != u64(info.size.width) * info.size.width) {
-        return nullptr;
-    }
-    const int mode = BbSettings::Get().button_prompts;
-    if (mode == 1 || (mode == 0 && runtime_pad_is_xbox() != 1)) {
         return nullptr;
     }
     const u64 hash = XXH3_64bits(std::bit_cast<const u8*>(info.guest_address), info.guest_size);
@@ -996,6 +993,31 @@ static const BbButtonArt::Prompt* XboxPrompt(const ImageInfo& info) {
         }
     }
     return nullptr;
+}
+static std::mutex prompt_mutex;
+static std::vector<std::pair<VAddr, u64>> prompt_regions; // under prompt_mutex
+static int prompt_style = -1;
+
+void TextureCache::RefreshPromptStyle() {
+    const int style = runtime_prompt_style();
+    if (style == prompt_style) {
+        return;
+    }
+    const bool first = prompt_style < 0;
+    prompt_style = style;
+    if (first) {
+        return;
+    }
+    static const char* const names[] = {"PlayStation", "Xbox", "keyboard and mouse"};
+    std::printf("Button prompts: %s\n", names[std::clamp(style, 0, 2)]);
+    std::vector<std::pair<VAddr, u64>> regions;
+    {
+        std::scoped_lock lock{prompt_mutex};
+        regions = prompt_regions;
+    }
+    for (const auto& [address, size] : regions) {
+        ForEachImageInRegion(address, size, [](ImageId, Image& image) { image.flags |= ImageFlagBits::CpuDirty; });
+    }
 }
 
 void TextureCache::RefreshImage(Image& image) {
@@ -1121,16 +1143,26 @@ void TextureCache::RefreshImage(Image& image) {
 
     scheduler.EndRendering();
 
-    if (const auto* prompt = XboxPrompt(image.info)) {
+    const auto* prompt = MatchPrompt(image.info);
+    if (prompt) {
+        const std::pair<VAddr, u64> region{image.info.guest_address, image.info.guest_size};
+        std::scoped_lock lock{prompt_mutex};
+        if (std::find(prompt_regions.begin(), prompt_regions.end(), region) == prompt_regions.end()) {
+            prompt_regions.push_back(region);
+        }
+    }
+    const int style = prompt ? runtime_prompt_style() : 0;
+    if (prompt && style != 0) {
         // Rows of blocks, as the detiler leaves them: the copies' offsets and pitches fit as they are.
+        const unsigned char* art = style == 2 ? prompt->kbm : prompt->bc3;
         auto& staging = buffer_cache.GetStreamBuffer();
-        const u64 at = staging.Copy(prompt->bc3, prompt->bytes, 16);
+        const u64 at = staging.Copy(art, prompt->bytes, 16);
         for (auto& copy : image_copies) {
             copy.bufferOffset += at;
         }
         static std::atomic<u32> logged{0};
         if (logged.fetch_add(1) < 32) {
-            std::printf("Button prompts: %s -> Xbox\n", prompt->name);
+            std::printf("Button prompts: %s -> %s\n", prompt->name, style == 2 ? "keyboard and mouse" : "Xbox");
         }
         runtime.UploadImage(&image, &staging, image_copies);
         return;
