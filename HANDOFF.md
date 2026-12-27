@@ -207,7 +207,8 @@ keyboard or mouse. There is no Button prompts setting any more: runtime_prompt_s
 2 keyboard and mouse, 3 the same in the main menu) follows the device, and in auto the input used
 last (note_active_device). In the main menu Escape is Back (Circle) instead of Options, and the
 Circle prompts' keyboard picture there is ESC (Prompt::kbm_menu); in gameplay Escape pauses and
-Back stays Left Shift / Backspace. The
+Back stays Left Shift / Backspace. In the main menu OK (Enter, Space) also sends Options, for the start
+screen's "press Start". The
 texture cache remembers every prompt texture it has seen and marks them CpuDirty when the style
 changes (TextureCache::RefreshPromptStyle, from FindImage), so they swap live. Keyboard prompts are
 drawn by tools/make_xbox_prompts.py for the default keys (a key.* line in bbport.ini doesn't change

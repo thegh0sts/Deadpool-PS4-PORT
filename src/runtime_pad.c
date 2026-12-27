@@ -629,11 +629,13 @@ static uint8_t key_axis(uint8_t value, int negative, int positive) {
 static void apply_keyboard(PadData *d, const bool *k) {
     sample_mouse_buttons();
     apply_mouse_look(d);
-    /* deadpool-port: in the main menu the pause key (Escape) is Back (Circle), as menus on PC are. */
+    /* deadpool-port: in the main menu the pause key (Escape) is Back (Circle), as menus on PC are... */
     const int menu=!runtime_in_gameplay();
     for (int i=IN_CROSS;i<=IN_RIGHT;++i)
         if (i!=IN_TOUCHPAD && i!=IN_TOUCHPAD_RIGHT && key_down(k,i))
             d->buttons|=input_buttons[menu && i==IN_OPTIONS ? IN_CIRCLE : i];
+    /* ...and the start screen's "press Start" takes OK (Enter or Space) too. */
+    if (menu && key_down(k,IN_CROSS)) d->buttons|=input_buttons[IN_OPTIONS];
     if (key_down(k,IN_TOUCHPAD)) touch_click(d,0);
     if (key_down(k,IN_TOUCHPAD_RIGHT)) touch_click(d,1);
     if (key_down(k,IN_L2)) d->l2=255;
