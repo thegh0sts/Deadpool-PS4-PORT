@@ -201,7 +201,7 @@ output 3440x1440 + FSR 1. bbport.ini `output_res` is still only the (off) tempor
 On by default (bbport.ini keyboard_mouse=0 turns it off; BB_KEYBOARD=0/1 overrides). Deadpool's own
 default keys are in src/runtime_pad.c bind_defaults and, the same, in the launcher's Keyboard tab
 (tab 7, kKeyActions): WASD move, mouse look, Space/Return jump, Mouse Left light, Mouse Right heavy,
-Left Shift/Backspace counter, Q/Mouse 4 aim, F/Mouse 5 fire, E/R reload-interact, G gadget, C swap
+Left Shift/Backspace counter, Q aim, F fire, E/R reload-interact, G gadget, C swap
 shoulder, T/Up look at, 1/2/3 and the arrows the d-pad (wheel: next gun / next melee), Tab weapons
 and upgrades, Escape pause. These are the port's choice: Deadpool PC's 2013 defaults were not found
 in a citable form (players called them awkward). Key names are SDL scancode names plus Mouse Left,
