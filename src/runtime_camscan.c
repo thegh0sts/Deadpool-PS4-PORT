@@ -18,7 +18,7 @@
 #include <windows.h>
 #endif
 
-size_t runtime_memory_cpu_ranges(uintptr_t *starts, uintptr_t *ends, size_t max);
+size_t runtime_memory_cpu_ranges(uintptr_t *starts, uintptr_t *ends, size_t max, int gpu);
 void *runtime_mouse_viewport_client(void);
 extern unsigned char *runtime_guest_image;
 
@@ -75,7 +75,7 @@ static void first_pass(int sign) {
     /* The whole heap before and after one turn: candidates. */
     size_t total=0;
     for (size_t r=0;r<ranges;++r) total+=ends[r]-starts[r];
-    const size_t cap=(size_t)6<<30;
+    const size_t cap=(size_t)5<<30;
     if (total>cap) printf("Camera scan: %zu MB of heap, the first %zu MB are watched\n",total>>20,cap>>20);
     if (total>cap) total=cap;
     unsigned char *copy=malloc(total);
@@ -155,8 +155,16 @@ static void *scan(void *arg) {
     (void)arg;
     printf("Camera scan: started (hold nothing)\n");
     fflush(stdout);
-    ranges=runtime_memory_cpu_ranges(starts,ends,MAX_RANGES);
+    /* The CPU-only heap first, then memory the GPU may share (the first scan found only 43 MB of the
+     * former: the game's heap is mapped GPU-visible too). */
+    ranges=runtime_memory_cpu_ranges(starts,ends,MAX_RANGES,0);
     if (ranges>MAX_RANGES) ranges=MAX_RANGES;
+    const size_t cpu_only=ranges;
+    size_t more=runtime_memory_cpu_ranges(starts+ranges,ends+ranges,MAX_RANGES-ranges,1);
+    ranges+=more<MAX_RANGES-ranges ? more : MAX_RANGES-ranges;
+    for (size_t r=0;r<ranges;++r)
+        if (ends[r]-starts[r]>=(1u<<20))
+            printf("Camera scan: range %#llx +%llu MB%s\n",(unsigned long long)starts[r],(unsigned long long)((ends[r]-starts[r])>>20),r<cpu_only ? "" : " (GPU-visible)");
     /* The image's own data too (globals). */
     if (runtime_guest_image && ranges<MAX_RANGES) {
         uint64_t size=0; uintptr_t image=runtime_probe_image(&size);
