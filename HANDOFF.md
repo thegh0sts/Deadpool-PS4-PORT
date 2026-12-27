@@ -459,7 +459,7 @@ its shoulders are the PS3's L1/R1 layout), and the game's own PS4 prompts (L1, L
 texture dumps, R1 never), which match the Xbox-style shoulders. Not checked against the game's own
 Settings > Controls screen yet.
 
-## Hide HUD (2026-12-28; first try returned early from DrawRecord and crashed: a C++ exception on bb:DrawRec)
+## Hide HUD (2026-12-28, works: crosshair kept, pause menu shows, HUD stays hidden after it. First try returned early from DrawRecord and crashed: a C++ exception on bb:DrawRec)
 
 F1 in the game, or the in-game menu's General > Other > Hide HUD, turns it on and off (not saved).
 vk_rasterizer.cpp records with no instances every draw into a display buffer after the 3D picture's copy (ps 2be2e1c1)
