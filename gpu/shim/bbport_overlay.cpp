@@ -387,6 +387,7 @@ extern "C" int runtime_cheat_busy(void);
 extern "C" long runtime_cheat_count(void);
 extern "C" int runtime_cheat_set(int32_t value);
 extern "C" int runtime_cheat_has_snapshot(void);
+extern "C" int runtime_cheat_direction(int which);
 void Hint(const char* text);
 // deadpool-port: cheats (src/runtime_cheats.c). Not saved: each start begins without them.
 extern "C" void runtime_cheat_infinite_dp(int on);
@@ -442,6 +443,14 @@ void CheatFinder() {
     ImGui::SameLine();
     ImGui::BeginDisabled(!snap && count <= 0);
     if (ImGui::Button(BbSettings::MenuText("Changed by", "Изменилось на"))) runtime_cheat_search(by, 3);
+    // Not knowing the number at all (health, momentum): which way it went.
+    if (ImGui::Button(BbSettings::MenuText("Went down", "Уменьшилось"))) runtime_cheat_direction(-1);
+    ImGui::SameLine();
+    if (ImGui::Button(BbSettings::MenuText("Went up", "Увеличилось"))) runtime_cheat_direction(1);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(snap);
+    if (ImGui::Button(BbSettings::MenuText("Unchanged", "Не изменилось"))) runtime_cheat_direction(0);
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     if (busy) {

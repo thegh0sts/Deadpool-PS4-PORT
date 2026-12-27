@@ -55,8 +55,24 @@ static void list_ranges(void) {
     if (image && n<MAX_RANGES) { starts[n]=image; ends[n]=image+image_size; ++n; }
     range_count=n;
 }
-/* raw went from before to now by delta, as an int or as a float. */
+/* A raw word read as a float that looks like a game number (not an int's bits). */
+static int float_like(uint32_t raw) {
+    float f; memcpy(&f,&raw,4);
+    const float a=f<0 ? -f : f;
+    return f==f && (raw==0 || (a>1e-4f && a<1e8f));
+}
+/* delta's meaning: an amount, or with direction searches DELTA_DOWN / DELTA_UP / DELTA_SAME. */
+enum { DELTA_DOWN=-2147483647-1, DELTA_UP=2147483647, DELTA_SAME=2147483646 };
+static int direction(void) { return delta==DELTA_DOWN || delta==DELTA_UP || delta==DELTA_SAME; }
+/* raw went from before to now by delta (or in its direction), as an int or as a float. */
 static int moved_by(uint32_t before, uint32_t now, int kind) {
+    if (direction()) {
+        if (delta==DELTA_SAME) return before==now;
+        if (kind==K_INT) { const int32_t d=(int32_t)(now-before); return delta==DELTA_UP ? d>0 && d<1000000 : d<0 && d>-1000000; }
+        float a, b; memcpy(&a,&before,4); memcpy(&b,&now,4);
+        if (!float_like(before) || !float_like(now)) return 0;
+        return delta==DELTA_UP ? b>a : b<a;
+    }
     if (kind==K_INT) return (int32_t)(now-before)==delta;
     float a, b; memcpy(&a,&before,4); memcpy(&b,&now,4);
     const float d=b-a;
@@ -193,13 +209,16 @@ static void *changed_by(void *arg) {
                     for (size_t q=0;q+4<=m && found_count<MAX_FOUND;q+=4) {
                         uint32_t b, n; memcpy(&b,snapshot+at+q,4); memcpy(&n,chunk+q,4);
                         if (b==n) continue;
-                        int kind=moved_by(b,n,K_INT) ? K_INT : moved_by(b,n,K_FLOAT) ? K_FLOAT : -1;
+                        int kind;
+                        if (direction()) kind=float_like(b) && float_like(n) ? (moved_by(b,n,K_FLOAT) ? K_FLOAT : -1)
+                                                                             : (moved_by(b,n,K_INT) ? K_INT : -1);
+                        else kind=moved_by(b,n,K_INT) ? K_INT : moved_by(b,n,K_FLOAT) ? K_FLOAT : -1;
                         if (kind>=0) { last[found_count]=n; found[found_count++]=(a+q)|(uintptr_t)kind; }
                     }
                 at+=m;
             }
         free(snapshot); snapshot=NULL;
-        printf("Cheat finder: changed by %d since the snapshot: %zu found\n",delta,found_count);
+        printf("Cheat finder: %s since the snapshot: %zu found\n",direction() ? (delta==DELTA_UP ? "went up" : "went down") : "changed by",found_count);
         return NULL;
     }
     size_t kept=0;
@@ -210,7 +229,8 @@ static void *changed_by(void *arg) {
         last[kept]=n; found[kept++]=found[i];
     }
     found_count=kept;
-    printf("Cheat finder: changed by %d: %zu left\n",delta,found_count);
+    if (direction()) printf("Cheat finder: %s: %zu left\n",delta==DELTA_UP ? "went up" : delta==DELTA_DOWN ? "went down" : "unchanged",found_count);
+    else printf("Cheat finder: changed by %d: %zu left\n",delta,found_count);
     return NULL;
 }
 static void *run(void *arg) {
@@ -232,6 +252,7 @@ int runtime_cheat_search(int32_t value, int next) {
     if (!last && !(last=malloc(sizeof(*last)*MAX_FOUND))) return -1;
     if (next==1 && !searched) next=0;
     if (next==3 && !snapshot && !searched) return -1;
+    if (next==3 && snapshot && value==DELTA_SAME) return -1; /* everything stayed the same: too many */
     if (next==3) delta=value; else want=value;
     next_step=next; busy=1;
     pthread_t t;
@@ -261,3 +282,7 @@ int runtime_cheat_set(int32_t value) {
 }
 /* A snapshot waits for its first "changed by". */
 int runtime_cheat_has_snapshot(void) { return snapshot!=NULL; }
+/* Direction searches, after a snapshot or a search: 1 went up, -1 went down, 0 unchanged. */
+int runtime_cheat_direction(int which) {
+    return runtime_cheat_search(which>0 ? DELTA_UP : which<0 ? DELTA_DOWN : DELTA_SAME,3);
+}

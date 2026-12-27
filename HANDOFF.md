@@ -506,3 +506,9 @@ in-game toggle isn't saved; the launcher's Cheats tab (tab 7) turns it on from t
 While cheats were used in a session, trophy unlocks aren't saved (the game is told they worked).
 Next: ammo (the finder's equal search on a gun's ammo), health, game speed.
 
+[controller+0x118] isn't the pawn actor after all: a dump of its first 0x1000 bytes (Cheats tab > Log
+Deadpool's data) across damage, momentum and shooting changed only +0x0cc, +0x318 (3 -> 4, a
+counter), +0x6e4 (DP) and +0x700 (0 -> 65.55): a progress/stats object, not where health is. Next:
+the finder's direction searches (Snapshot, then Went down / Went up / Unchanged, added for this)
+for health and momentum.
+
