@@ -394,6 +394,7 @@ extern "C" int runtime_cheat_infinite_dp_on(void);
 extern "C" void runtime_cheat_add_dp(int amount);
 extern "C" int runtime_cheat_dp(void);
 extern "C" int runtime_cheats_used(void);
+extern "C" void runtime_cheat_dump_pawn(void);
 void Cheats() {
     MenuSection(BbSettings::MenuText("DP points", "Очки DP"));
     bool infinite = runtime_cheat_infinite_dp_on() != 0;
@@ -409,6 +410,12 @@ void Cheats() {
                               runtime_cheats_used()
                                   ? "Читы использованы: трофеи не будут открываться до перезапуска игры."
                                   : "С читами трофеи не открываются до перезапуска игры. Не сохраняется."));
+    MenuSection(BbSettings::MenuText("Deadpool's data (test)", "Данные Дэдпула (тест)"));
+    if (ImGui::Button(BbSettings::MenuText("Log Deadpool's data", "Записать данные Дэдпула"))) runtime_cheat_dump_pawn();
+    Hint(BbSettings::MenuText("For finding the next cheats: press once, then take some damage (or fill momentum, or fire), "
+                              "press again. The log lists what changed in between.",
+                              "Для поиска новых читов: нажмите, получите урон (или заполните шкалу, выстрелите), нажмите "
+                              "снова. В журнале: что изменилось."));
 }
 void CheatFinder() {
     MenuSection(BbSettings::MenuText("Cheat finder (test)", "Поиск значений (тест)"));

@@ -83,3 +83,32 @@ int runtime_cheat_dp(void) {
     float dp=0;
     return p && safe_read(&dp,p+DP,4) ? (int)dp : -1;
 }
+
+/* A look inside Deadpool's pawn, for finding the next cheats: each press logs the 4-byte fields of its
+ * first 0x1000 bytes that changed since the last press (the first press: every one that looks like a
+ * number), as int and float, with what was done in between in mind (took damage, used momentum). */
+void runtime_cheat_dump_pawn(void) {
+    enum { SIZE=0x1000 };
+    static uint32_t before[SIZE/4];
+    static uintptr_t before_pawn;
+    uint32_t now[SIZE/4];
+    const uintptr_t p=pawn();
+    if (!p || !safe_read(now,p,SIZE)) { printf("Cheats: Deadpool's data: the pawn isn't found yet\n"); fflush(stdout); return; }
+    const int first=p!=before_pawn;
+    printf("Cheats: Deadpool's data at %#llx (%s)\n",(unsigned long long)p,first ? "all numbers" : "changed since the last press");
+    int shown=0;
+    for (int i=2;i<SIZE/4 && shown<200;++i) {
+        if (!first && now[i]==before[i]) continue;
+        float f; memcpy(&f,&now[i],4);
+        const int32_t v=(int32_t)now[i];
+        const int number=(v>-100000 && v<100000 && v!=0) || (f==f && f!=0 && ((f>1e-3f && f<1e7f) || (f<-1e-3f && f>-1e7f)));
+        if (first && !number) continue;
+        float fb; memcpy(&fb,&before[i],4);
+        if (first) printf("Cheats:   +0x%03x  %d  %g\n",i*4,v,(double)f);
+        else printf("Cheats:   +0x%03x  %d -> %d  (%g -> %g)\n",i*4,(int32_t)before[i],v,(double)fb,(double)f);
+        ++shown;
+    }
+    memcpy(before,now,sizeof(before));
+    before_pawn=p;
+    fflush(stdout);
+}
