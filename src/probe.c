@@ -41,7 +41,28 @@ static size_t page_size;
 typedef struct { uint64_t base, size, init, tls_address, tls_memsz, tls_filesz, tls_module; } LinkedModule;
 static LinkedModule modules[16];
 static uint64_t module_count;
-static int entered_game;
+static volatile int entered_game;
+/* deadpool-port: for the GPU side (the overlay's effect switches write the game's data): the game's
+ * own code has started (its data is mapped and initialised), and a guest range is writable now. */
+int runtime_game_entered(void) { return entered_game; }
+int runtime_memory_writable(const void *p, uint64_t n) {
+#ifdef _WIN32
+    const unsigned char *at = (const unsigned char *)p;
+    while (n) {
+        MEMORY_BASIC_INFORMATION m;
+        if (!VirtualQuery(at, &m, sizeof(m)) || m.State != MEM_COMMIT || (m.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+            !(m.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_WRITECOPY)))
+            return 0;
+        const uint64_t run = (uint64_t)((const unsigned char *)m.BaseAddress + m.RegionSize - at);
+        if (run >= n) return 1;
+        at += run, n -= run;
+    }
+    return 1;
+#else
+    (void)p; (void)n;
+    return entered_game;  /* POSIX: the image is mapped read-write before the game starts */
+#endif
+}
 static int gpu_enabled;
 static unsigned cpu_missing_sets; /* CPU_SET_* the host lacks; the guest code needs them rewritten */
 static IsaTable *isa_table; /* rewritten sites (--isa-rewrite); the fault handlers and the report read it */

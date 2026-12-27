@@ -78,6 +78,8 @@ float ProcessorLoad(); // bbport_counter.cpp
 extern "C" void runtime_restart(void); // bb-probe (probe.c)
 extern "C" void runtime_fov_set(int percent); // runtime_fov.c
 extern "C" uintptr_t runtime_probe_image(uint64_t* size); // probe.c
+extern "C" int runtime_game_entered(void);                     // probe.c
+extern "C" int runtime_memory_writable(const void* p, uint64_t n); // probe.c
 
 namespace BbOverlay {
 
@@ -1526,6 +1528,10 @@ static void ApplyGameEffects() {
     static unsigned char* object = nullptr;
     static uint32_t game_value[BbSettings::EffectCount];
     static bool forced[BbSettings::EffectCount];
+    // Not before the game's own code runs: until then its data pages may not be mapped yet, and the
+    // first presents come earlier (2026-12-27: a read of the settings object at the first present
+    // faulted, "the game ended with code 3").
+    if (!runtime_game_entered()) return;
     if (state == 0) {
         state = -1;
         uint64_t size = 0;
@@ -1545,6 +1551,8 @@ static void ApplyGameEffects() {
                                                  : "the game's settings were not found; effect switches do nothing");
     }
     if (state != 1) return;
+    constexpr uint64_t Span = 0x64;  // up to the last field written (+0x60, 4 bytes)
+    if (!runtime_memory_writable(object, Span)) return;  // not now (protected or not mapped): try again next present
     auto& s = BbSettings::Get();
     for (int e = 0; e < BbSettings::EffectCount; ++e) {
         auto* field = reinterpret_cast<volatile uint32_t*>(object + BbSettings::Effects[e].offset);

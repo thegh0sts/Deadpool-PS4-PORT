@@ -34,6 +34,8 @@ uintptr_t runtime_probe_image(uint64_t *size);
 /* BB_FPS=auto (runtime_fps.c): every guest open, to switch the engine's frame limiter by level. */
 void runtime_fps_note_open(const char *guest);
 /* bbport.ini fov= (runtime_fov.c): the player's camera FOV, percent of the game's own. */
+int runtime_game_entered(void);                          /* probe.c: the game's own code runs */
+int runtime_memory_writable(const void *p, uint64_t n);   /* probe.c: n bytes at p are writable now */
 void runtime_fov_init(unsigned char *image, uint64_t size, unsigned char *page);
 void runtime_fov_set(int percent);
 int runtime_fov_get(void);
