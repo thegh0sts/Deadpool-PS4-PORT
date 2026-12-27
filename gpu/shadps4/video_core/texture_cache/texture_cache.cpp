@@ -6,7 +6,7 @@
 #include <xxhash.h>
 #include "bbport_button_art.h"
 #include "bbport_settings.h"
-extern "C" int runtime_prompt_style(void); // src/runtime_pad.c: 0 PlayStation, 1 Xbox, 2 keyboard and mouse
+extern "C" int runtime_prompt_style(void); // src/runtime_pad.c: 0 PlayStation, 1 Xbox, 2 keyboard and mouse, 3 its main menu
 
 #include "bbport_toggles.h"
 #include "bbport_free_check.h"
@@ -1008,8 +1008,8 @@ void TextureCache::RefreshPromptStyle() {
     if (first) {
         return;
     }
-    static const char* const names[] = {"PlayStation", "Xbox", "keyboard and mouse"};
-    std::printf("Button prompts: %s\n", names[std::clamp(style, 0, 2)]);
+    static const char* const names[] = {"PlayStation", "Xbox", "keyboard and mouse", "keyboard and mouse (main menu)"};
+    std::printf("Button prompts: %s\n", names[std::clamp(style, 0, 3)]);
     std::vector<std::pair<VAddr, u64>> regions;
     {
         std::scoped_lock lock{prompt_mutex};
@@ -1154,7 +1154,8 @@ void TextureCache::RefreshImage(Image& image) {
     const int style = prompt ? runtime_prompt_style() : 0;
     if (prompt && style != 0) {
         // Rows of blocks, as the detiler leaves them: the copies' offsets and pitches fit as they are.
-        const unsigned char* art = style == 2 ? prompt->kbm : prompt->bc3;
+        // 3: the main menu, where Back is Escape (the Circle prompts' own picture there).
+        const unsigned char* art = style == 3 && prompt->kbm_menu ? prompt->kbm_menu : style >= 2 ? prompt->kbm : prompt->bc3;
         auto& staging = buffer_cache.GetStreamBuffer();
         const u64 at = staging.Copy(art, prompt->bytes, 16);
         for (auto& copy : image_copies) {
@@ -1162,7 +1163,7 @@ void TextureCache::RefreshImage(Image& image) {
         }
         static std::atomic<u32> logged{0};
         if (logged.fetch_add(1) < 32) {
-            std::printf("Button prompts: %s -> %s\n", prompt->name, style == 2 ? "keyboard and mouse" : "Xbox");
+            std::printf("Button prompts: %s -> %s\n", prompt->name, style >= 2 ? "keyboard and mouse" : "Xbox");
         }
         runtime.UploadImage(&image, &staging, image_copies);
         return;

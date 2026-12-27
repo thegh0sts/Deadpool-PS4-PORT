@@ -204,7 +204,10 @@ calibration, vibration=0; hidden for keyboard), Keyboard and mouse (sensitivity,
 auto and keyboard). Game language is on Advanced; no Player 1 controller choice (a saved one is dropped). auto: everything at once; keyboard: player 1 ignores
 controllers; playstation / xbox: player 1 takes only that kind of controller (SDL gamepad type), no
 keyboard or mouse. There is no Button prompts setting any more: runtime_prompt_style() (0 PS, 1 Xbox,
-2 keyboard and mouse) follows the device, and in auto the input used last (note_active_device). The
+2 keyboard and mouse, 3 the same in the main menu) follows the device, and in auto the input used
+last (note_active_device). In the main menu Escape is Back (Circle) instead of Options, and the
+Circle prompts' keyboard picture there is ESC (Prompt::kbm_menu); in gameplay Escape pauses and
+Back stays Left Shift / Backspace. The
 texture cache remembers every prompt texture it has seen and marks them CpuDirty when the style
 changes (TextureCache::RefreshPromptStyle, from FindImage), so they swap live. Keyboard prompts are
 drawn by tools/make_xbox_prompts.py for the default keys (a key.* line in bbport.ini doesn't change

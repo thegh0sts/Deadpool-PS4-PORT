@@ -183,6 +183,9 @@ def mouse(size, part):
 
 # The game's texture (XXH3 of its guest bytes, its size) -> the Xbox picture and the keyboard-and-mouse one
 # (the port's default keys, src/runtime_pad.c bind_defaults) in its place.
+# In the main menu Back is Escape (runtime_pad.c): the Circle prompts' keyboard picture there.
+MENU_KBM = {n: (lambda s: keycap(s, 'ESC')) for n in ('circle', 'circle_small', 'circle_glow')}
+
 PROMPTS = [
     ('cross',        0x6bd50c5192ddf569, 64, lambda s: face_button(s, 'A'), lambda s: keycap(s, 'SPACE', True)),
     ('cross_small',  0x04865c8d3b5b0105, 32, lambda s: face_button(s, 'A'), lambda s: keycap(s, 'SPACE', True)),
@@ -268,10 +271,13 @@ def main():
              '// and Barlow Condensed, OFL). Each replaces one PlayStation button texture of the game, matched by',
              '// the XXH3 of its guest bytes; BC3, one mip, blocks in rows. Do not edit: run the tool.',
              '#pragma once', '#include <cstdint>', '', 'namespace BbButtonArt {',
-             'struct Prompt { std::uint64_t ps_hash; std::uint32_t size; const char* name; const unsigned char* bc3; std::uint32_t bytes; const unsigned char* kbm; };']
+             'struct Prompt { std::uint64_t ps_hash; std::uint32_t size; const char* name; const unsigned char* bc3; std::uint32_t bytes; const unsigned char* kbm; const unsigned char* kbm_menu; };']
     previews = []
     for name, h, size, make, make_kbm in PROMPTS:
-        for suffix, maker in (('', make), ('_kbm', make_kbm)):
+        makers = [('', make), ('_kbm', make_kbm)]
+        if name in MENU_KBM:
+            makers.append(('_kbm_menu', MENU_KBM[name]))
+        for suffix, maker in makers:
             img = render(maker, size)
             data = bc3(img)
             assert len(data) == size * size, (name, len(data))
@@ -280,17 +286,18 @@ def main():
             lines.append(f'inline constexpr unsigned char k_{name}{suffix}[{len(data)}] = {{{body}}};')
     lines.append('inline constexpr Prompt Prompts[] = {')
     for name, h, size, make, make_kbm in PROMPTS:
-        lines.append(f'    {{0x{h:016x}ull, {size}, "{name}", k_{name}, {size * size}, k_{name}_kbm}},')
+        menu = f'k_{name}_kbm_menu' if name in MENU_KBM else 'nullptr'
+        lines.append(f'    {{0x{h:016x}ull, {size}, "{name}", k_{name}, {size * size}, k_{name}_kbm, {menu}}},')
     lines += ['};', '} // namespace BbButtonArt', '']
     (ROOT / 'gpu/shim/bbport_button_art.h').write_text('\n'.join(lines))
     if len(sys.argv) > 2 and sys.argv[1] == '--preview':
         cell = 128
-        cols = len(previews) // 2
-        sheet = Image.new('RGB', (cell * cols, cell * 2), (40, 40, 40))
+        cols = (len(previews) + 2) // 3
+        sheet = Image.new('RGB', (cell * cols, cell * 3), (40, 40, 40))
         for i, p in enumerate(previews):
             im = Image.fromarray(np.clip(p, 0, 255).astype(np.uint8), 'RGBA').resize((cell, cell), Image.NEAREST)
             bg = Image.new('RGBA', (cell, cell), (40, 40, 40, 255)); bg.alpha_composite(im)
-            sheet.paste(bg.convert('RGB'), ((i // 2) * cell, (i % 2) * cell))
+            sheet.paste(bg.convert('RGB'), ((i % cols) * cell, (i // cols) * cell))
         sheet.save(sys.argv[2])
 
 
