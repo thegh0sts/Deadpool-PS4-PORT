@@ -1729,7 +1729,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         constexpr u32 ScenePicturePs = 0x2be2e1c1;
         const bool scene = ps && u32(ps->pgm_hash) == ScenePicturePs;
         const VAddr target = cb ? cb.Address() : 0;
-        if (target != ui_pass.target) ui_pass = {.target = target, .scene = false};  // the draws of one pass: one target
+        if (target != ui_pass.target) ui_pass = {.target = target, .scene = false, .menu = false};  // the draws of one pass: one target
         ui_pass.scene |= scene;
         const u32 w = state.width, h = state.height;  // the attachment's own size (Pitch() is padded)
         if (target && UiPillarboxEnabled() && !scene && h && u64(w) * 9 > u64(h) * 16 + 9 &&
@@ -1765,9 +1765,13 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         const auto* ps = pipeline->GetStages()[u32(Shader::SwStage::Fragment)];
         hud_skip = !ps || u32(ps->pgm_hash) != 0x2be2e1c1u;
         // The crosshair stays: a small 2D draw at the middle of the screen (its quads' box in NDC).
+        // A menu stays too: from a 2D draw that covers the whole screen (the pause menu's backdrop) to
+        // the end of the pass; the HUD is all small pieces.
         std::array<float, 4> box{};
         if (hud_skip) {
             UiBackground(&box);
+            if (box[0] <= -0.95f && box[1] >= 0.95f && box[2] <= -0.95f && box[3] >= 0.95f) ui_pass.menu = true;
+            if (ui_pass.menu) hud_skip = false;
             const float cx = (box[0] + box[1]) / 2, cy = (box[2] + box[3]) / 2;
             const float w = box[1] - box[0], h = box[3] - box[2];
             if (w > 0 && h > 0 && w < 0.3f && h < 0.45f && std::abs(cx) < 0.12f && std::abs(cy) < 0.15f) {

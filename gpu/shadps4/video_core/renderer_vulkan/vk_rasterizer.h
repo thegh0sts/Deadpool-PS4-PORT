@@ -480,6 +480,7 @@ private:
     struct UiPass {
         VAddr target = 0;
         bool scene = false;
+        bool menu = false; ///< deadpool-port: Hide HUD: a full-screen 2D draw came after the 3D picture (a menu)
     } ui_pass{};
     bool UiBackground(std::array<float, 4>* box = nullptr) const; ///< box: NDC x0 x1 y0 y1
     std::array<float, 2> target_scale{1.0f, 1.0f}; ///< pass drawn into the upscaler's output-size images

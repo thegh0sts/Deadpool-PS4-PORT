@@ -1408,12 +1408,6 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
         const bool down = event.type == SDL_EVENT_KEY_DOWN;
-        // The pause key (Escape: the game's Options) brings the HUD back, so the pause menu isn't hidden;
-        // the game still gets the key.
-        if (down && !event.key.repeat && !is_open && event.key.key == SDLK_ESCAPE && hud_hidden) {
-            hud_hidden = false;
-            std::printf("Hide HUD: off (the game paused)\n");
-        }
         if (down && !event.key.repeat && event.key.key == SDLK_F1) {
             hud_hidden = !hud_hidden;
             std::printf("Hide HUD: %s\n", hud_hidden ? "on (F1 shows it)" : "off");
@@ -1439,10 +1433,6 @@ bool HandleEvent(const SDL_Event& event) {
     case SDL_EVENT_GAMEPAD_BUTTON_UP: {
         const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
         const u8 button = event.gbutton.button;
-        if (down && !is_open && button == SDL_GAMEPAD_BUTTON_START && hud_hidden) { // Options: as Escape above
-            hud_hidden = false;
-            std::printf("Hide HUD: off (the game paused)\n");
-        }
         if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
             l3_down = down;
         } else if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
