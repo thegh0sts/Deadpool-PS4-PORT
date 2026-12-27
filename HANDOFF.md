@@ -206,7 +206,7 @@ controllers; playstation / xbox: player 1 takes only that kind of controller (SD
 keyboard or mouse. There is no Button prompts setting any more: runtime_prompt_style() (0 PS, 1 Xbox,
 2 keyboard and mouse, 3 the same in the main menu) follows the device, and in auto the input used
 last (note_active_device). In the main menu Escape is Back (Circle) instead of Options, and the
-Circle prompts' keyboard picture there is ESC (Prompt::kbm_menu); in gameplay Escape pauses and
+Circle prompts' keyboard picture there is ESC and Start's is ENTER (Prompt::kbm_menu); in gameplay Escape pauses and
 Back stays Left Shift / Backspace. In the main menu OK (Enter, Space) also sends Options, for the start
 screen's "press Start". The
 texture cache remembers every prompt texture it has seen and marks them CpuDirty when the style

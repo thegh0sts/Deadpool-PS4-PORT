@@ -185,6 +185,8 @@ def mouse(size, part):
 # (the port's default keys, src/runtime_pad.c bind_defaults) in its place.
 # In the main menu Back is Escape (runtime_pad.c): the Circle prompts' keyboard picture there.
 MENU_KBM = {n: (lambda s: keycap(s, 'ESC')) for n in ('circle', 'circle_small', 'circle_glow')}
+# ...and Start (the start screen's "press Start") is Enter there.
+MENU_KBM['options'] = lambda s: keycap(s, 'ENTER')
 
 PROMPTS = [
     ('cross',        0x6bd50c5192ddf569, 64, lambda s: face_button(s, 'A'), lambda s: keycap(s, 'SPACE', True)),
