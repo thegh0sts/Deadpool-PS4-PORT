@@ -260,6 +260,19 @@ static void *scan(void *arg) {
             ++steering;
             printf("Camera scan:   pitch beside it: %d (view %d)\n",read_int(sources[i]-4),read_int(pov[0]-4));
             pointer_paths(sources[i]);
+            /* The object it is in: the qwords before it that point into the image (a vtable is one). */
+            uint64_t image_size=0; const uintptr_t image=runtime_probe_image(&image_size);
+            static uint64_t back[0x3000/8];
+            const uintptr_t from=(sources[i]-0x3000)&~(uintptr_t)7;
+            if (image && safe_read(back,from,sizeof(back))) {
+                int shown=0;
+                for (int q=(int)(sizeof(back)/8)-1;q>=0 && shown<24;--q) {
+                    if (back[q]<image || back[q]>=image+image_size) continue;
+                    const uintptr_t at=from+(uintptr_t)q*8;
+                    printf("Camera scan:   -0x%llx: image+0x%llx\n",(unsigned long long)(sources[i]-at),(unsigned long long)(back[q]-image));
+                    ++shown;
+                }
+            }
             write_int(sources[i],read_int(sources[i])-8192);
             sleep_ms(300);
         } else if (now-was==8192) {
