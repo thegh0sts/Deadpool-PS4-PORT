@@ -201,7 +201,7 @@ output 3440x1440 + FSR 1. bbport.ini `output_res` is still only the (off) tempor
 Controls tab, laid out like the Xbox 360 ports': Input (Input device = bbport.ini
 input_device=auto|keyboard|playstation|xbox), Controller (player 1 controller, dead zones, centre
 calibration, vibration=0; hidden for keyboard), Keyboard and mouse (sensitivity, invert Y; shown for
-auto and keyboard), Game (language). auto: everything at once; keyboard: player 1 ignores
+auto and keyboard). Game language is on Advanced; no Player 1 controller choice (a saved one is dropped). auto: everything at once; keyboard: player 1 ignores
 controllers; playstation / xbox: player 1 takes only that kind of controller (SDL gamepad type), no
 keyboard or mouse. There is no Button prompts setting any more: runtime_prompt_style() (0 PS, 1 Xbox,
 2 keyboard and mouse) follows the device, and in auto the input used last (note_active_device). The

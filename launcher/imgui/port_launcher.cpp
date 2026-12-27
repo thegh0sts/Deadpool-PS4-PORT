@@ -465,8 +465,9 @@ struct Settings {
     const char* Shown() const { return display ? Displays(render).names[display] : GameName(); }
     void From(const Ini& ini) {
         game = ini.Get("game_dir");
-        gamepad = ini.Get("gamepad");
-        gamepad_name = ini.Get("gamepad_name");
+        // deadpool-port: no Player 1 controller choice: the input device picks (an earlier choice is dropped).
+        gamepad.clear();
+        gamepad_name.clear();
         log_dir.clear();
         online_mode.clear();
         language = IndexOf(kLanguageIds, Count(kLanguageIds), ini.Get("language"), 0);
@@ -2213,7 +2214,6 @@ private:
             }
             if (device_ != 1) {
                 Head("Controller");
-                ControllerRow();
                 SliderRow("Stick dead zone", "How far a stick moves before the game notices.", &settings_.dead_inner, kDeadNames, Count(kDeadNames), normal.dead_inner);
                 SliderRow("Full turn at", "How far out a stick counts as pushed all the way.", &settings_.dead_outer, kOuterNames, Count(kOuterNames), normal.dead_outer);
                 SwitchRow("Stick centre calibration", "Takes each stick's resting point as its centre.", &settings_.center_cal, true);
@@ -2225,11 +2225,10 @@ private:
                 Head("Keyboard and mouse");
                 MouseRows();
             }
-            Head("Game");
-            SliderRow("Game language", "The game's text and voices.", &settings_.language, kLanguageNames, Count(kLanguageNames), normal.language);
         } else if (tab == 3) {
             PathsTab();
         } else {
+            SliderRow("Game language", "The game's text and voices.", &settings_.language, kLanguageNames, Count(kLanguageNames), normal.language);
             if (SwitchRow("FPS counter", "Shows the frame rate while you play.", &show_fps_, true)) SetPortValue(places_.data, "show_fps", show_fps_ ? "1" : "0");
             if (show_fps_ && SliderRow("FPS box opacity", "How solid the box behind the FPS counter is.", &fps_box_, kFpsBoxNames, Count(kFpsBoxNames), kFpsBoxNormal))
                 SetPortValue(places_.data, "fps_box", std::to_string(fps_box_ * 20));
@@ -2304,13 +2303,14 @@ private:
             settings_.fov = normal.fov;
             for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
         } else if (tab == 2) {
-            settings_.gamepad.clear(); settings_.gamepad_name.clear(); settings_.language = normal.language;
+            settings_.gamepad.clear(); settings_.gamepad_name.clear();
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
             device_ = 0; vibration_ = true; invert_y_ = false; sens_ = kSensNormal;
             for (const char* k : {"keyboard_mouse", "input_device", "vibration", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
         } else if (tab == 3) {
             // the game folder stays
         } else {
+            settings_.language = normal.language;
             settings_.frame_stats = normal.frame_stats; settings_.dlc = normal.dlc; settings_.skip_logos = normal.skip_logos;
             show_fps_ = true;
             SetPortValue(places_.data, "show_fps", "1");
@@ -2430,7 +2430,6 @@ private:
             {"FPS limit", "The main menu stays at 30 FPS, as on the PS4: its animations need it. Gameplay and the pause menu run up to this limit."},
             {"Present mode", "VSync never tears but adds a little delay. Mailbox doesn't tear either, with less delay. Immediate has the least delay and may tear."},
             {"Background shaders", "Compiles new shaders while the game keeps running, so there are fewer hitches the first time an effect shows. An effect may then appear a frame late."},
-            {"Player 1 controller", "Automatic picks a connected controller for you. Choose one by name if you have more than one. The keyboard doesn't control the game for now."},
             {"Stick dead zone", "Raise it if Deadpool moves on his own with the stick let go (a drifting stick)."},
             {"Full turn at", "Below full range, a stick reaches its full turn before its edge: useful with worn sticks."},
             {"Input device", "Auto takes a controller and the keyboard and mouse at once, and the game's buttons change to the one you used last. Keyboard and mouse ignores controllers; PlayStation or Xbox takes only that kind of controller. The Xbox and keyboard pictures are the port's own, drawn in the game's style."},
@@ -2837,27 +2836,6 @@ private:
         }
         if (SwitchRow("Invert mouse Y", "Moving the mouse up looks down.", &invert_y_)) {
             if (invert_y_) SetPortValue(places_.data, "mouse_invert_y", "1"); else RemovePortLine("mouse_invert_y");
-        }
-    }
-    void ControllerRow() {
-        std::vector<std::string> labels = {"Automatic"}, guids = {""};
-        bool connected = settings_.gamepad.empty();
-        for (const auto& g : gamepads_) {
-            labels.push_back(g.name);
-            guids.push_back(g.guid);
-            connected |= g.guid == settings_.gamepad;
-        }
-        if (!connected) { labels.push_back(settings_.gamepad_name.empty() ? "Not connected now" : settings_.gamepad_name + " (not connected)"); guids.push_back(settings_.gamepad); }
-        std::vector<const char*> names;
-        for (const auto& l : labels) names.push_back(l.c_str());
-        int at = 0;
-        for (size_t i = 0; i < guids.size(); ++i) if (guids[i] == settings_.gamepad) at = int(i);
-        const std::string hint = gamepads_.empty() ? "No controller is connected." : "Connected: " + gamepads_[0].name +
-                                 (gamepads_.size() > 1 ? " and " + std::to_string(gamepads_.size() - 1) + " more." : ".");
-        if (SliderRow("Player 1 controller", hint, &at, names.data(), int(names.size()), 0)) {
-            settings_.gamepad = guids[size_t(at)];
-            for (const auto& g : gamepads_) if (g.guid == settings_.gamepad) settings_.gamepad_name = g.name;
-            if (settings_.gamepad.empty()) settings_.gamepad_name.clear();
         }
     }
     void PathsTab() {
