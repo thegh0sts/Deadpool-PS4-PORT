@@ -465,6 +465,12 @@ static ABI int32_t trophy_unlock(int32_t ctx,int32_t handle,int32_t id,int32_t *
     pthread_mutex_lock(&trophy_lock);
     trophy_load();
     if (trophy_unlocked_at[id]) { pthread_mutex_unlock(&trophy_lock); return TROPHY_ALREADY_UNLOCKED; }
+    /* deadpool-port: cheats used this session: the unlock isn't saved (the game is told it worked). */
+    if (runtime_cheats_used()) {
+        pthread_mutex_unlock(&trophy_lock);
+        printf("Runtime: trophy %d not unlocked: cheats were used this session\n",id);
+        return 0;
+    }
     trophy_record(id,1);
     /* Every other trophy unlocked: the platinum too. */
     if (trophy_platinum>=0 && trophy_platinum<TROPHY_MAX && id!=trophy_platinum && !trophy_unlocked_at[trophy_platinum] && trophy_total>1) {

@@ -494,3 +494,13 @@ value, set them (64 or fewer). With 16 or fewer left the log gives each address,
 before it (vtable) and pointer paths from the player's controller (runtime_mouse_controller). Plan:
 DP points and ammo found this way, then cheats that find them again each level (in-game Cheats
 section), trophies left alone while a cheat is on; then health, game speed.
+
+DP points (found 2026-12-28): a float at +0x6e4 of [controller+0x118] (vtable image+0x1eb1440,
+Deadpool's pawn): "changed by" +500 then -5000 left it and one other float (vtable at -0x30
+image+0x20d5a80, not tied to the controller); Set stuck. The ints equal to the DP shown were copies.
+src/runtime_cheats.c: Infinite DP points (kept at 999999) and Add 100,000 DP in the in-game menu's
+General > Cheats, applied in the pad's sampling (runtime_cheats_tick) through the controller mouse look
+finds (runtime_player_controller: also for controller players, by the level's new object). Not saved.
+While cheats were used in a session, trophy unlocks aren't saved (the game is told they worked).
+Next: ammo (the finder's equal search on a gun's ammo), health, game speed.
+

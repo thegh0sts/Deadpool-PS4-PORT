@@ -198,6 +198,8 @@ static uintptr_t camera_yaw(void) {
     }
     return 0;
 }
+/* The player's controller for the cheats (runtime_cheats.c), looked for as for mouse look. */
+uintptr_t runtime_player_controller(void) { return camera_yaw() ? controller : 0; }
 /* While unconfirmed, each frame: the candidates' yaws against the mouse sent as the stick (sign of the
  * frames before). The one alone that moved with it is the camera's. */
 static void confirm(int sign) {

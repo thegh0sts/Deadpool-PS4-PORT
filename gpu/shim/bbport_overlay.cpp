@@ -388,6 +388,28 @@ extern "C" long runtime_cheat_count(void);
 extern "C" int runtime_cheat_set(int32_t value);
 extern "C" int runtime_cheat_has_snapshot(void);
 void Hint(const char* text);
+// deadpool-port: cheats (src/runtime_cheats.c). Not saved: each start begins without them.
+extern "C" void runtime_cheat_infinite_dp(int on);
+extern "C" int runtime_cheat_infinite_dp_on(void);
+extern "C" void runtime_cheat_add_dp(int amount);
+extern "C" int runtime_cheat_dp(void);
+extern "C" int runtime_cheats_used(void);
+void Cheats() {
+    MenuSection(BbSettings::MenuText("Cheats", "Читы"));
+    bool infinite = runtime_cheat_infinite_dp_on() != 0;
+    if (ImGui::Checkbox(BbSettings::MenuText("Infinite DP points", "Бесконечные очки DP"), &infinite)) runtime_cheat_infinite_dp(infinite);
+    if (ImGui::Button(BbSettings::MenuText("Add 100,000 DP", "Добавить 100 000 DP"))) runtime_cheat_add_dp(100000);
+    const int dp = runtime_cheat_dp();
+    ImGui::SameLine();
+    if (dp >= 0) ImGui::Text(BbSettings::MenuText("DP now: %d", "Сейчас DP: %d"), dp);
+    else ImGui::TextUnformatted(BbSettings::MenuText("(in a level)", "(в уровне)"));
+    Hint(BbSettings::MenuText(runtime_cheats_used()
+                                  ? "Cheats were used: trophies won't unlock until you restart the game."
+                                  : "Using a cheat stops trophies unlocking until you restart the game. Not saved.",
+                              runtime_cheats_used()
+                                  ? "Читы использованы: трофеи не будут открываться до перезапуска игры."
+                                  : "С читами трофеи не открываются до перезапуска игры. Не сохраняется."));
+}
 void CheatFinder() {
     MenuSection(BbSettings::MenuText("Cheat finder (test)", "Поиск значений (тест)"));
     static int value = 0, set_to = 999999;
@@ -1133,6 +1155,7 @@ void Menu() {
             BbSettings::Save();
         }
     }
+    Cheats();
     CheatFinder();
     ImGui::EndTabItem();
     }
