@@ -67,7 +67,8 @@ static int plausible(uintptr_t object) {
     uint64_t v; int32_t r[3];
     if (!safe_read(&v,object,8) || v!=(uint64_t)(uintptr_t)(image_base+CONTROLLER_VTABLE)) return 0;
     if (!safe_read(r,object+ROTATION,12)) return 0;
-    return r[2]==0 && r[0]>=-20000 && r[0]<=20000;
+    (void)r; /* the pitch can be kept 0..65535 (looking down: near 65535): only the vtable says */
+    return 1;
 }
 /* The objects like it: an earlier one (the main menu's) can outlive a level load, so the one in use
  * is told apart by watching: while unconfirmed the mouse goes in as the right stick, and the object
@@ -216,16 +217,20 @@ static ABI uint32_t hook(void *self, void *viewport, int32_t controller, uint64_
         float dx=0, dy=0;
         bbgpu_mouse_take_delta(&dx,&dy);
         int32_t rot[3];
-        if (!safe_read(rot,steer-4,12) || rot[2]!=0 || rot[0]>20000 || rot[0]<-20000) {
+        if (!safe_read(rot,steer-4,12)) {
             runtime_camscan_forget(); /* not a rotation any more */
             controller=0;
         } else if (dx!=0 || dy!=0) {
             const float units=27.0f*scale;       /* 0.15 degree a pixel at 100% */
             rot[1]+=(int32_t)lrintf(dx*units);
-            int32_t pitch=rot[0]+(int32_t)lrintf((invert ? dy : -dy)*units);
+            /* The pitch as a signed angle (it may be kept 0..65535), held within +-77 degrees, written
+             * back the way it was kept. */
+            int32_t pitch=rot[0]&0xffff;
+            if (pitch>32767) pitch-=65536;
+            pitch+=(int32_t)lrintf((invert ? dy : -dy)*units);
             if (pitch>14000) pitch=14000;
             if (pitch<-14000) pitch=-14000;
-            rot[0]=pitch;
+            rot[0]=rot[0]>32767 && pitch<0 ? pitch+65536 : pitch;
             memcpy((void *)(steer-4),rot,8);
         }
     } else if (!steer && now-last>=2000) { /* a new frame: the pad's axes come together */
