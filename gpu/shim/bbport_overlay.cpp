@@ -1655,6 +1655,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
 } // namespace BbOverlay
 
 // deadpool-port: Hide HUD, for the rasterizer.
+extern "C" int runtime_in_gameplay(void); // src/runtime_fps.c
 extern "C" int bbgpu_hud_hidden(void) {
-    return BbOverlay::HudHiddenFlag() ? 1 : 0;
+    return BbOverlay::HudHiddenFlag() && runtime_in_gameplay() ? 1 : 0; // never in the main menu
 }

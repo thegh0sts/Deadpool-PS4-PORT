@@ -32,6 +32,8 @@ enum { JBE=0x86, JNO=0x81, OPCODE=15, KNOWN=0x788480 };
 static int enabled=-1;            /* BB_FPS_AUTO=1 */
 static unsigned char *site;       /* the jbe's second opcode byte; NULL: not found */
 static volatile int unlocked;     /* the state written last */
+/* deadpool-port: 1 in gameplay, 0 in the main menu (Hide HUD leaves the main menu alone). */
+int runtime_in_gameplay(void) { return unlocked; }
 
 /* Bytes readable from p, up to max (0: p is not readable). */
 static uint64_t readable_run(const unsigned char *p, uint64_t max) {
