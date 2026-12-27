@@ -42,6 +42,20 @@ def face_button(size, letter):
     return im
 
 
+def face_button_glow(size, letter):
+    """The highlighted kind (the game's 64 px glowing Circle): a soft outer ring, a gap, then the button."""
+    n = size * SS
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    c = FACE[letter]
+    d.ellipse((n * 0.02, n * 0.02, n * 0.98, n * 0.98), fill=c + (70,))
+    d.ellipse((n * 0.12, n * 0.12, n * 0.88, n * 0.88), fill=(0, 0, 0, 60))
+    ring = max(2, round(n * 0.06))
+    d.ellipse((n * 0.2, n * 0.2, n * 0.8, n * 0.8), fill=c + (255,))
+    d.ellipse((n * 0.2 + ring, n * 0.2 + ring, n * 0.8 - ring, n * 0.8 - ring), fill=DISC)
+    text_mid(d, n / 2, n / 2 + n * 0.015, letter, round(n * 0.44), c + (255,))
+    return im
+
+
 def shoulder(size, label, trigger):
     n = size * SS
     im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
@@ -99,6 +113,7 @@ PROMPTS = [
     ('cross_small',  0x04865c8d3b5b0105, 32, lambda s: face_button(s, 'A')),
     ('circle',       0x9461e058d8875ae1, 64, lambda s: face_button(s, 'B')),
     ('circle_small', 0xb60522904ad66155, 32, lambda s: face_button(s, 'B')),
+    ('circle_glow',  0x9cf1b547377fa198, 64, lambda s: face_button_glow(s, 'B')),
     ('square',       0x4915b4b3f3b90914, 32, lambda s: face_button(s, 'X')),
     ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y')),
     ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False)),
