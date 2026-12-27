@@ -1579,16 +1579,16 @@ public:
     }
 
 private:
-    static constexpr int kTabs = 6;
+    static constexpr int kTabs = 7;
     // The tabs shown, in order (their numbers are Tab()'s): a game without online play has no Online.
 #if defined(GAME_DEADPOOL)  // no Online, and one theme: no Appearance
-    static constexpr int kTabOrder[] = {0, 2, 3, 5};
+    static constexpr int kTabOrder[] = {0, 2, 6, 3, 5};  // 6: Buttons, what each one does
 #elif GAME_HAS_ONLINE
     static constexpr int kTabOrder[] = {0, 1, 2, 3, 4, 5};
 #else
     static constexpr int kTabOrder[] = {0, 2, 3, 4, 5};
 #endif
-    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced"};
+    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons"};
 #ifdef _WIN32
     static constexpr int kMoreItems = 2;  // the old launcher, the logs
 #else
@@ -2188,6 +2188,7 @@ private:
     // ---- online: the mode, and the fields it needs ----
     void Tab(int tab) {
         const Settings normal;
+        if (tab == 6) { ButtonsTab(); return; }
         if (tab == 0) {
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
@@ -2284,6 +2285,7 @@ private:
     }
     // A tab's choices back to the defaults; names, addresses, the account and the game folder stay.
     void Reset(int tab) {
+        if (tab == 6) return;  // Buttons: nothing to reset
         const Settings normal;
         if (tab == 0) {
             settings_.render = normal.render; settings_.size = normal.size; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
@@ -2315,7 +2317,7 @@ private:
         const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 0 ? kTabNames[tab_]
                                   : game == screen ? game + " picture, shown at full size" : game + " picture, scaled to " + screen;
         const std::string error = renaming_ ? NameError() : "";
-        const std::string note = !error.empty() ? error : !plain ? "" : tab_ > 2 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
+        const std::string note = !error.empty() ? error : !plain || tab_ == 6 ? "" : tab_ > 2 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
         Text(X(), 22 - 2.5f, title, T().title, Face::Title, 36, W() - 24);
         const float top = 22 + 38 + 14;
         y_ = top;
@@ -2347,12 +2349,13 @@ private:
         // One tab at once; everything asks for a second click.
         const std::string reset = plain ? std::string("Reset ") + kTabNames[tab_] : reset_sure_ ? "Click to confirm" : "Reset all";
         const float rx = ax + cw + 8, rw = TextW(reset, SemiBold, 14) + 24;
-        if (Hit("##reset", rx, y_, rw, 44)) {
+        const bool resettable = !(plain && tab_ == 6);  // Buttons has nothing to change
+        if (resettable && Hit("##reset", rx, y_, rw, 44)) {
             if (plain) Reset(tab_);
             else if (!reset_sure_) reset_sure_ = true;
             else { for (const int i : kTabOrder) Reset(i); reset_sure_ = false; }
         } else if (reset_sure_ && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) reset_sure_ = false;
-        TextCentre(rx, y_, rw, 44, reset, !plain && reset_sure_ ? T().bad : hot_ ? T().text : T().soft, SemiBold, 14);
+        if (resettable) TextCentre(rx, y_, rw, 44, reset, !plain && reset_sure_ ? T().bad : hot_ ? T().text : T().soft, SemiBold, 14);
         y_ = std::max(left, y_ + 44 - stick);  // the page's own length, not the panel's place
         EndPage();
     }
@@ -2478,12 +2481,150 @@ private:
         } else if (tab_ == 2) {
             Explain("In the game", "", {{"Port settings", "L3 + R3, or Insert"}});
             Card("In this launcher", "", {{"Pages", "L2 and R2"}, {"Settings tabs", "L1 and R1"}, {"Play", "Start"}});
+        } else if (tab_ == 6) {
+            Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts. ") +
+                    (ShowXbox() ? "Shown as Xbox buttons" : "Shown as PlayStation buttons") +
+                    " (Controls > Button prompts). To change what a button does, use the old launcher (the menu beside Play).", {});
         } else if (tab_ == 3) {
             pc();
             Explain("About these folders", "Point at a setting to see what it does. The launcher remembers the game folder for every profile.", {});
         } else {
             Explain("Sending a report?", "Turn on detailed logs, play until it happens, then use Open logs in the menu beside Play.", {});
         }
+    }
+    // ---- The Buttons tab: what each button does in Deadpool (the PS4 layout: the game's manual and the
+    // prompts it shows: L1, L2, R2 and R3 appear in its texture dumps). Glyphs drawn here, not the game's.
+    enum Glyph { G_CROSS, G_CIRCLE, G_SQUARE, G_TRIANGLE, G_L1, G_R1, G_L2, G_R2, G_LSTICK, G_RSTICK, G_R3,
+                 G_UP, G_DOWN, G_LEFT, G_RIGHT, G_TOUCHPAD, G_OPTIONS };
+    struct Binding { Glyph glyph; const char* action; const char* hint; };
+    bool ShowXbox() const {
+        if (settings_.prompts == 1) return false;
+        if (settings_.prompts == 2) return true;
+        bool xbox = false;  // Auto: the first controller connected
+        int count = 0;
+        if (SDL_JoystickID* ids = SDL_GetGamepads(&count)) {
+            if (count > 0) {
+                const SDL_GamepadType t = SDL_GetGamepadTypeForID(ids[0]);
+                xbox = t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE;
+            }
+            SDL_free(ids);
+        }
+        return xbox;
+    }
+    static const char* GlyphName(Glyph g, bool xbox) {
+        static const char* const ps[] = {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "Left stick", "Right stick",
+                                         "R3 (press the right stick)", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Touchpad", "Options"};
+        static const char* const xb[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Left stick", "Right stick",
+                                         "RS (press the right stick)", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "View", "Menu"};
+        return (xbox ? xb : ps)[g];
+    }
+    // One button's picture, centred on (cx, cy), d across.
+    void DrawGlyph(float cx, float cy, float d, Glyph g, bool xbox) {
+        const ImVec2 c = At(cx, cy);
+        const float r = S(d / 2);
+        const ImU32 dark = Col(0x16161A), grey = Col(0x9A9A9A), white = Col(0xEEEEEE);
+        if (g <= G_TRIANGLE) {
+            static const unsigned xb_col[] = {0x5CB82E, 0xE84840, 0x3488E8, 0xF0BA1E};
+            static const unsigned ps_col[] = {0x7CA8F0, 0xF0606A, 0xD889D8, 0x3FD0A8};
+            const unsigned colour = (xbox ? xb_col : ps_col)[g];
+            const ImU32 ring = xbox ? Col(colour, 0.6f) : Col(colour, 0.45f);
+            d_->AddCircleFilled(c, r, ring, 32);
+            d_->AddCircleFilled(c, r * 0.8f, dark, 32);
+            if (xbox) {
+                static const char* const letters[] = {"A", "B", "X", "Y"};
+                TextMid(cx - TextW(letters[g], Face::Title, d * 0.62f) / 2, cy, letters[g], colour, Face::Title, d * 0.62f);
+            } else {
+                const float k = r * 0.42f, t = std::max(1.5f, S(d * 0.07f));
+                if (g == G_CROSS) { d_->AddLine({c.x - k, c.y - k}, {c.x + k, c.y + k}, Col(colour), t); d_->AddLine({c.x - k, c.y + k}, {c.x + k, c.y - k}, Col(colour), t); }
+                else if (g == G_CIRCLE) d_->AddCircle(c, k, Col(colour), 24, t);
+                else if (g == G_SQUARE) d_->AddRect({c.x - k * 0.85f, c.y - k * 0.85f}, {c.x + k * 0.85f, c.y + k * 0.85f}, Col(colour), 0, 0, t);
+                else d_->AddTriangle({c.x, c.y - k}, {c.x - k * 1.05f, c.y + k * 0.7f}, {c.x + k * 1.05f, c.y + k * 0.7f}, Col(colour), t);
+            }
+            return;
+        }
+        if (g >= G_UP && g <= G_RIGHT) {  // a plus, the direction's arm lit
+            const float a = r * 0.9f, h = r * 0.3f;
+            d_->AddRectFilled({c.x - a, c.y - h}, {c.x + a, c.y + h}, Col(0x4E4E52), h * 0.5f);
+            d_->AddRectFilled({c.x - h, c.y - a}, {c.x + h, c.y + a}, Col(0x4E4E52), h * 0.5f);
+            const float dx = g == G_LEFT ? -1.0f : g == G_RIGHT ? 1.0f : 0.0f, dy = g == G_UP ? -1.0f : g == G_DOWN ? 1.0f : 0.0f;
+            const ImVec2 p0 = dx ? ImVec2(c.x + dx * h * 0.4f, c.y - h) : ImVec2(c.x - h, c.y + dy * h * 0.4f);
+            const ImVec2 p1 = dx ? ImVec2(c.x + dx * a, c.y + h) : ImVec2(c.x + h, c.y + dy * a);
+            d_->AddRectFilled({std::min(p0.x, p1.x), std::min(p0.y, p1.y)}, {std::max(p0.x, p1.x), std::max(p0.y, p1.y)}, white, h * 0.5f);
+            return;
+        }
+        static const char* const ps_label[] = {"", "", "", "", "L1", "R1", "L2", "R2", "L", "R", "R3", "", "", "", "", "", ""};
+        static const char* const xb_label[] = {"", "", "", "", "LB", "RB", "LT", "RT", "LS", "RS", "RS", "", "", "", "", "", ""};
+        const char* label = (xbox ? xb_label : ps_label)[g];
+        const float t = std::max(1.5f, S(d * 0.06f));
+        if (g == G_L1 || g == G_R1) {
+            d_->AddRectFilled({c.x - r, c.y - r * 0.55f}, {c.x + r, c.y + r * 0.55f}, dark, r * 0.35f);
+            d_->AddRect({c.x - r, c.y - r * 0.55f}, {c.x + r, c.y + r * 0.55f}, grey, r * 0.35f, 0, t);
+        } else if (g == G_L2 || g == G_R2) {
+            d_->AddRectFilled({c.x - r * 0.72f, c.y - r}, {c.x + r * 0.72f, c.y + r}, dark, r * 0.45f);
+            d_->AddRect({c.x - r * 0.72f, c.y - r}, {c.x + r * 0.72f, c.y + r}, grey, r * 0.45f, 0, t);
+        } else if (g == G_TOUCHPAD && !xbox) {
+            d_->AddRectFilled({c.x - r, c.y - r * 0.6f}, {c.x + r, c.y + r * 0.6f}, dark, r * 0.12f);
+            d_->AddRect({c.x - r, c.y - r * 0.6f}, {c.x + r, c.y + r * 0.6f}, grey, r * 0.12f, 0, t);
+        } else if (g == G_OPTIONS && !xbox) {
+            d_->AddRectFilled({c.x - r * 0.32f, c.y - r * 0.8f}, {c.x + r * 0.32f, c.y + r * 0.8f}, dark, r * 0.32f);
+            d_->AddRect({c.x - r * 0.32f, c.y - r * 0.8f}, {c.x + r * 0.32f, c.y + r * 0.8f}, grey, r * 0.32f, 0, t);
+        } else {
+            d_->AddCircleFilled(c, r, grey, 32);
+            d_->AddCircleFilled(c, r - t, dark, 32);
+            if (g == G_TOUCHPAD) {  // View: two windows, the back one top left
+                const float w = r * 0.5f, h = r * 0.4f, o = r * 0.18f;
+                d_->AddRect({c.x - w * 0.5f - o, c.y - h * 0.5f - o}, {c.x + w * 0.5f - o, c.y + h * 0.5f - o}, white, 1, 0, t * 0.8f);
+                d_->AddRectFilled({c.x - w * 0.5f + o, c.y - h * 0.5f + o}, {c.x + w * 0.5f + o, c.y + h * 0.5f + o}, dark, 1);
+                d_->AddRect({c.x - w * 0.5f + o, c.y - h * 0.5f + o}, {c.x + w * 0.5f + o, c.y + h * 0.5f + o}, white, 1, 0, t * 0.8f);
+            } else if (g == G_OPTIONS) {  // Menu: three lines
+                for (int i = -1; i <= 1; ++i) d_->AddLine({c.x - r * 0.42f, c.y + i * r * 0.3f}, {c.x + r * 0.42f, c.y + i * r * 0.3f}, white, t);
+            }
+        }
+        if (*label) TextMid(cx - TextW(label, Face::Title, d * 0.42f) / 2, cy, label, 0xEEEEEE, Face::Title, d * 0.42f);
+    }
+    void ButtonsTab() {
+        static const Binding moving[] = {
+            {G_LSTICK, "Move", "Walk and run."},
+            {G_RSTICK, "Look", "Turn the camera."},
+            {G_R3, "Swap gun side", "Puts the camera over the other shoulder."},
+            {G_CROSS, "Jump", "Jump."},
+        };
+        static const Binding fighting[] = {
+            {G_SQUARE, "Light attack", "A quick melee strike."},
+            {G_TRIANGLE, "Heavy attack", "A slower, harder melee strike."},
+            {G_CIRCLE, "Counter / evade", "Teleports out of the way, or counters an attack."},
+        };
+        static const Binding guns[] = {
+            {G_L2, "Target lock / fine aim", "Locks onto an enemy, or aims closely."},
+            {G_R2, "Fire gun", "Fires the ranged weapon."},
+            {G_L1, "Reload / interact / momentum", "Reloads, uses what's in front of you, or a momentum attack."},
+            {G_R1, "Throw gadget", "Throws the gadget you have."},
+        };
+        static const Binding dpad[] = {
+            {G_UP, "Look at", "Looks at something when the game asks you to."},
+            {G_DOWN, "Switch gadget", "The next gadget."},
+            {G_LEFT, "Switch melee weapon", "The next melee weapon."},
+            {G_RIGHT, "Switch ranged weapon", "The next gun."},
+        };
+        static const Binding menus[] = {
+            {G_TOUCHPAD, "Weapons and upgrades", "Weapon select and the upgrade menu."},
+            {G_OPTIONS, "Pause", "The pause menu."},
+        };
+        const bool xbox = ShowXbox();
+        const auto group = [&](const char* head, const auto& list) {
+            Head(head);
+            for (const auto& b : list) {
+                Row(b.action, b.hint, false, kControlW, kControlH, [&](float x, float y) {
+                    DrawGlyph(x + 24, y + kControlH / 2, 34, b.glyph, xbox);
+                    TextMid(x + 50, y + kControlH / 2, GlyphName(b.glyph, xbox), T().text, SemiBold, 14, kControlW - 54);
+                });
+            }
+        };
+        group("Moving", moving);
+        group("Fighting", fighting);
+        group("Guns and gadgets", guns);
+        group("D-pad", dpad);
+        group("Menus", menus);
     }
     void ControllerRow() {
         std::vector<std::string> labels = {"Automatic"}, guids = {""};

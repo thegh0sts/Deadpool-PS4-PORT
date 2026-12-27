@@ -398,3 +398,17 @@ The dump is game art: never committed (out/ is ignored).
 Open (owner, 2026-12-27, "leave it for now"): the right stick (R) and R3 both show "RS", as Xbox
 names both; Xbox's own glyphs tell them apart (arrows around the ring for moving it, a press mark
 for clicking). Do the same for LS when L3 turns up. R1 and d-pad left never appeared in a dump.
+
+## Buttons tab in the new launcher (2026-12-27)
+
+Settings > Buttons (tab 6, after Controls): each of Deadpool's actions with its button, drawn by the
+launcher (not the game's art), as Xbox or PlayStation glyphs by Controls > Button prompts (Auto: the
+first connected controller's SDL type). Nothing to change (no reset, not counted in Show changed);
+rows are found by the search. Remapping stays in the old launcher. The layout, PS4: LS move, RS look,
+R3 swap gun side, Cross jump, Square light, Triangle heavy, Circle counter/evade (teleport), L2
+target lock / fine aim, R2 fire gun, L1 reload / interact / momentum, R1 throw gadget, d-pad up
+look at, down switch gadget, left switch melee, right switch ranged, touchpad weapon select /
+upgrades, Options pause. Sources: the game's manual (the actions), a PS3 guide (d-pad, face buttons;
+its shoulders are the PS3's L1/R1 layout), and the game's own PS4 prompts (L1, L2, R2, R3 in the
+texture dumps, R1 never), which match the Xbox-style shoulders. Not checked against the game's own
+Settings > Controls screen yet.
