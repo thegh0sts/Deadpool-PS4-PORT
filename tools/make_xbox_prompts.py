@@ -171,7 +171,8 @@ def mouse(size, part):
     d.line((x0 + w, split, x1 - w, split), fill=KEY_RIM, width=w)
     d.line((mid, y0 + w, mid, split), fill=KEY_RIM, width=w)
     ww, wh = n * 0.05, n * 0.09
-    d.rounded_rectangle((mid - ww, y0 + bh * 0.15, mid + ww, y0 + bh * 0.15 + wh * 2), radius=ww, fill=KEY_RIM)
+    d.rounded_rectangle((mid - ww, y0 + bh * 0.15, mid + ww, y0 + bh * 0.15 + wh * 2), radius=ww,
+                        fill=WHITE if part == 'middle' else KEY_RIM)  # the wheel, lit for a middle click
     if part == 'move':  # arrows left and right of it
         k = n * 0.09
         for dx in (-1, 1):
@@ -197,7 +198,7 @@ PROMPTS = [
     ('l2',           0x683b3421d77e38fd, 32, lambda s: shoulder(s, 'LT', True), lambda s: mouse(s, 'right')),
     ('lstick',       0x7e3fa12bd7005da6, 32, lambda s: stick(s, 'LS'), lambda s: keycap(s, 'WASD')),
     ('rstick',       0x4d138e348231d6f3, 32, lambda s: stick(s, 'RS'), lambda s: mouse(s, 'move')),
-    ('r3',           0x937edd070695a2b8, 32, lambda s: stick(s, 'RS'), lambda s: keycap(s, 'C')),
+    ('r3',           0x937edd070695a2b8, 32, lambda s: stick(s, 'RS'), lambda s: mouse(s, 'middle')),
     ('dpad_up',      0x92574a01a7ab2c1d, 64, lambda s: dpad(s, 'up'), lambda s: keycap(s, 'T')),
     ('dpad_down',    0x1b488c132fbf52c9, 64, lambda s: dpad(s, 'down'), lambda s: keycap(s, '3')),
     ('dpad_right',   0xc7f23532a780de53, 64, lambda s: dpad(s, 'right'), lambda s: keycap(s, '2')),

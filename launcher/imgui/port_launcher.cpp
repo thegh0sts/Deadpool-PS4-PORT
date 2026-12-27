@@ -2760,7 +2760,7 @@ private:
         {"move_left", "Move left", "", "A"},
         {"move_right", "Move right", "", "D"},
         {"cross", "Jump", "Also OK in menus.", "Space,Return"},
-        {"r3", "Swap gun side", "Puts the camera over the other shoulder.", "C"},
+        {"r3", "Swap gun side", "Puts the camera over the other shoulder.", "Mouse Middle"},
         {"square", "Light attack", "A quick melee strike.", "Q"},
         {"triangle", "Heavy attack", "A slower, harder melee strike.", "E"},
         {"circle", "Counter / evade", "Teleports out of the way, or counters an attack. Also Back in menus.", "Left Shift,Backspace"},
