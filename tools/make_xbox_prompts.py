@@ -32,27 +32,16 @@ def text_mid(d, cx, cy, s, px, fill):
 
 
 def face_button(size, letter):
+    """A, B, X, Y: a light ring in the button's colour, a dark disc, the letter in the colour (brighter
+    than the game's PlayStation ones, so they hold up against its comic lettering)."""
     n = size * SS
     im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     c = FACE[letter]
-    ring = max(2, round(n * 0.075))
-    d.ellipse((n * 0.04, n * 0.04, n * 0.96, n * 0.96), fill=c + (150,))
-    d.ellipse((n * 0.04 + ring, n * 0.04 + ring, n * 0.96 - ring, n * 0.96 - ring), fill=DISC)
+    light = tuple(min(255, int(v * 0.55 + 255 * 0.45)) for v in c)
+    d.ellipse((n * 0.03, n * 0.03, n * 0.97, n * 0.97), fill=light + (255,))
+    r = n * 0.11
+    d.ellipse((n * 0.03 + r, n * 0.03 + r, n * 0.97 - r, n * 0.97 - r), fill=(18, 18, 22, 255))
     text_mid(d, n / 2, n / 2 + n * 0.02, letter, round(n * 0.66), c + (255,))
-    return im
-
-
-def face_button_glow(size, letter):
-    """The highlighted kind (the game's 64 px glowing Circle): a soft outer ring, a gap, then the button."""
-    n = size * SS
-    im = Image.new('RGBA', (n, n), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    c = FACE[letter]
-    d.ellipse((n * 0.02, n * 0.02, n * 0.98, n * 0.98), fill=c + (70,))
-    d.ellipse((n * 0.12, n * 0.12, n * 0.88, n * 0.88), fill=(0, 0, 0, 60))
-    ring = max(2, round(n * 0.06))
-    d.ellipse((n * 0.2, n * 0.2, n * 0.8, n * 0.8), fill=c + (255,))
-    d.ellipse((n * 0.2 + ring, n * 0.2 + ring, n * 0.8 - ring, n * 0.8 - ring), fill=DISC)
-    text_mid(d, n / 2, n / 2 + n * 0.015, letter, round(n * 0.44), c + (255,))
     return im
 
 
@@ -113,7 +102,9 @@ PROMPTS = [
     ('cross_small',  0x04865c8d3b5b0105, 32, lambda s: face_button(s, 'A')),
     ('circle',       0x9461e058d8875ae1, 64, lambda s: face_button(s, 'B')),
     ('circle_small', 0xb60522904ad66155, 32, lambda s: face_button(s, 'B')),
-    ('circle_glow',  0x9cf1b547377fa198, 64, lambda s: face_button_glow(s, 'B')),
+    # The game's highlighted Circle (a glow ring around a smaller button): a plain full-size B, so
+    # it matches A beside it.
+    ('circle_glow',  0x9cf1b547377fa198, 64, lambda s: face_button(s, 'B')),
     ('square',       0x4915b4b3f3b90914, 32, lambda s: face_button(s, 'X')),
     ('triangle',     0xb60b2a8857794483, 32, lambda s: face_button(s, 'Y')),
     ('l1',           0x3b245d2d098eabb7, 32, lambda s: shoulder(s, 'LB', False)),
