@@ -123,12 +123,16 @@ static int whole_heap(uintptr_t *found, int count) {
     return count;
 }
 static volatile uint64_t last_full; /* the last whole-heap search; a menu <-> gameplay switch resets it */
+static volatile uint64_t level_at;  /* when the level changed: searched every second for 20 s after */
+static uintptr_t before[MAX_CANDS*2]; /* the objects there before the level changed */
+static int before_count;
 static void *look_for_controller(void *arg) {
     (void)arg;
     const int gen=generation;
     uintptr_t found[MAX_CANDS];
     int count=via_viewport_client(found,0);
-    if (!count && (!last_full || now_us()-last_full>15000000)) { /* the whole heap: every 15 s at most */
+    const int fresh=level_at && now_us()-level_at<20000000;
+    if (!count && (!last_full || now_us()-last_full>(fresh ? 1000000u : 15000000u))) { /* the whole heap: every 15 s, every second just after a level change */
         last_full=now_us();
         count=whole_heap(found,count);
         printf("Mouse look: the whole heap searched (%.1f s): %d found\n",(double)(now_us()-last_full)/1e6,count);
@@ -143,6 +147,19 @@ static void *look_for_controller(void *arg) {
         }
     }
     const int total=cand_count;
+    /* Exactly one object that wasn't there before the level changed: the level's own, taken at once. */
+    if (!controller && level_at) {
+        uintptr_t added=0; int news=0;
+        for (int i=0;i<cand_count;++i) {
+            int old=0;
+            for (int j=0;j<before_count;++j) if (before[j]==cands[i]) old=1;
+            if (!old) { added=cands[i]; ++news; }
+        }
+        if (news==1 && plausible(added)) {
+            controller=added;
+            printf("Mouse look: the camera's rotation at %#llx (new with the level): it is turned directly now\n",(unsigned long long)(added+ROTATION));
+        }
+    }
     pthread_mutex_unlock(&cand_lock);
     static int reported;
     if (count && reported++<8) printf("Mouse look: %d object(s) like the player's controller (%d new); the one that follows the mouse is taken\n",total,count);
@@ -155,8 +172,12 @@ void runtime_mouse_level_changed(void) {
     runtime_camscan_forget();
     pthread_mutex_lock(&cand_lock);
     ++generation;
+    before_count=0;
+    for (int i=0;i<cand_count && before_count<MAX_CANDS*2;++i) before[before_count++]=cands[i];
+    if (controller && before_count<MAX_CANDS*2) before[before_count++]=controller;
+    level_at=now_us();
     cand_count=0;
-    last_full=now_us()-13500000; /* the whole heap again 1.5 s from now: the level's controller is made by then */
+    last_full=0; /* the whole heap at the next try */
     controller=0;
     pthread_mutex_unlock(&cand_lock);
 }
@@ -167,7 +188,8 @@ static uintptr_t camera_yaw(void) {
     if (c && plausible(c)) return c+ROTATION+4;
     controller=0;
     const uint64_t now=now_us();
-    if (!looking && now-last_try>2000000) { /* every 2 s at most */
+    const uint64_t wait=level_at && now-level_at<20000000 ? 500000 : 2000000; /* every 2 s, 0.5 s just after a level change */
+    if (!looking && now-last_try>wait) {
         last_try=now;
         looking=1;
         pthread_t t;
