@@ -476,9 +476,11 @@ menu, the main menu over its 3D backdrop) stay when they start with a full-scree
 from that draw to the end of the pass); pausing no longer turns Hide HUD off. The port's own overlay (trophy pop-ups,
 FPS counter) is ImGui and stays.
 
-## 720p game resolution (2026-12-28, untested)
+## 720p game resolution (parked 2026-12-28)
 
-Game resolution offers 720p (1280x720; 21:9: 1720x720) before the PS4's 1080p (kGameNormal, the
-default). screen_size patches the game's screen size, so the HUD and menus draw at 720p too (softer
-when enlarged); FSR 1.0 enlarges to the display size. The old launcher accepts both ids (kGameSizes,
-added last so the first stays the default). The game never ran below 1080p on PS4: menus are untested.
+Tried (60a9055, reverted): Game resolution 720p (1280x720; 21:9 1720x720) through screen_size. The
+HUD and menus drew, but the 3D picture was black everywhere (main menu and gameplay); the log had no
+warning (stencil sync saw the 1280x720 and 640x360 depth targets). 1440p and 4K work. Next step if
+picked up: frame captures at 720p and 1080p in the same spot (BB_CAPTURE_TRIGGER=out/capture_trigger
+BB_CAPTURE_DIR=out/capture, touch the trigger) to see which pass stops producing the picture.
+

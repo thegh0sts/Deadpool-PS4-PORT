@@ -362,13 +362,10 @@ const char* const kRatioNames[] = {"16:9", "21:9"};
 const char* const kRatioIds[] = {"16:9", "21:9"};
 // The size the game draws at (launcher.ini screen_size -> BB_SCREEN_SIZE), for each ratio: the first is
 // the PS4's own height. Larger ones draw natively at that size (more render-target memory).
-// deadpool-port: 720p first (kGameNormal is the PS4's own): less to draw, for slower GPUs; the HUD and
-// menus follow it too.
-const char* const kGameNames169[] = {"720p", "1080p", "1440p", "4K"};
-const char* const kGameIds169[] = {"1280x720", "", "2560x1440", "3840x2160"};
-const char* const kGameNames219[] = {"1720 x 720", "2560 x 1080", "3440 x 1440", "3840 x 1600"};
-const char* const kGameIds219[] = {"1720x720", "2560x1080", "3440x1440", "3840x1600"};
-constexpr int kGameNormal = 1;
+const char* const kGameNames169[] = {"1080p", "1440p", "4K"};
+const char* const kGameIds169[] = {"", "2560x1440", "3840x2160"};
+const char* const kGameNames219[] = {"2560 x 1080", "3440 x 1440", "3840 x 1600"};
+const char* const kGameIds219[] = {"2560x1080", "3440x1440", "3840x1600"};
 constexpr bool kOnline = false;
 const char* const kDisplayNames169[] = {"Window size", "720p", "1080p", "1440p", "4K"};
 const char* const kDisplayIds169[] = {"", "1280x720", "1920x1080", "2560x1440", "3840x2160"};
@@ -443,7 +440,7 @@ struct Settings {
     std::string update;  // unused: Deadpool needs no update
     char player[17] = "";
     char shadnet_id[17] = "", shadnet_password[128] = "", join_address[256] = "", host_address[64] = "";  // unused
-    int language = 0, render = 0, size = kGameNormal, display = 0, fps = kFpsNormal, upscaler = 1, sharpness = 0, present = 0;
+    int language = 0, render = 0, size = 0, display = 0, fps = kFpsNormal, upscaler = 1, sharpness = 0, present = 0;
     int dead_inner = kDeadNormal, dead_outer = 0;
     // The dead zones as saved: the Windows launcher sets any percent, kept until a slider here moves.
     int inner_saved = -1, outer_saved = -1, inner_step = -1, outer_step = -1;
@@ -462,7 +459,7 @@ struct Settings {
         return 0;
     }
     // The game's size in its ratio's list (screen_size; another one is the first, the PS4's height).
-    static int SizeOf(const Ini& ini, int ratio) { return IndexOf(GameSizes(ratio).ids, GameSizes(ratio).count, ini.Get("screen_size"), kGameNormal); }
+    static int SizeOf(const Ini& ini, int ratio) { return IndexOf(GameSizes(ratio).ids, GameSizes(ratio).count, ini.Get("screen_size"), 0); }
     const char* GameName() const { return GameSizes(render).names[size]; }
     // The picture sent to the screen: the display size, or the game's own.
     const char* Shown() const { return display ? Displays(render).names[display] : GameName(); }
@@ -2192,7 +2189,7 @@ private:
         if (tab == 0) {
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
-                settings_.display = 0, settings_.size = kGameNormal;  // the other ratio's sizes
+                settings_.display = 0, settings_.size = 0;  // the other ratio's sizes
             const DisplayList g = GameSizes(settings_.render);
             SliderRow("Game resolution", "The size Deadpool draws at.", &settings_.size, g.names, g.count, normal.size);
             const DisplayList d = Displays(settings_.render);
@@ -2417,19 +2414,15 @@ private:
             "Deadpool draws at the PS4's own size, 1920 x 1080. Display size sets the size it's shown at, and FSR 1.0 keeps edges crisp when it's enlarged.",
             "For 21:9 screens: Deadpool draws at 2560 x 1080, the same height with more to see at the sides. Menus, the HUD and videos stay 16:9 in the middle. Set Display size to your monitor's size and FSR 1.0 enlarges it."};
         if (title == "Game resolution") {
-            if (settings_.size == kGameNormal) return sizes[settings_.render];
+            if (settings_.size == 0) return sizes[settings_.render];
             const std::string id = GameSizes(settings_.render).ids[settings_.size];
-            if (settings_.size < kGameNormal)
-                return std::string("Deadpool draws at ") + GameSizes(settings_.render).names[settings_.size] +
-                       ", about half the pixels of the normal size: much less work for a slower graphics card. Everything is drawn at "
-                       "that size, the HUD, menus and text too, so they look softer once enlarged. FSR 1.0 (Upscaler) keeps edges crisper.";
             const int w = std::atoi(id.c_str()), h = std::atoi(id.c_str() + id.find('x') + 1);
             char times[16];
             std::snprintf(times, sizeof times, "%.1f", double(w) * h / (1920.0 * 1080.0));
             return std::string("Deadpool draws at ") + GameSizes(settings_.render).names[settings_.size] + " itself, " + times +
                    " times the pixels of 1080p: sharper, and much more work for the graphics card." +
                    (settings_.render ? " The view is widened for 21:9; menus, the HUD and videos stay 16:9 in the middle." : "") +
-                   " If the game doesn't start or looks broken, go back to " + GameSizes(settings_.render).names[kGameNormal] + ".";
+                   " If the game doesn't start or looks broken, go back to " + GameSizes(settings_.render).names[0] + ".";
         }
         static const char* const about[][2] = {
             {"Screen ratio", "Your screen's shape. 21:9 widens the game's view for ultrawide monitors, and offers their sizes under Display size."},
