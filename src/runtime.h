@@ -45,6 +45,8 @@ int runtime_mouse_native(void);                                 /* 1 once the en
 void runtime_mouse_config(int sensitivity, int invert_y);
 void runtime_camscan_start(void);                               /* runtime_camscan.c: F10 */
 int runtime_camscan_stick(int *x, int *y);
+void runtime_camscan_forget(void);
+uintptr_t runtime_camscan_steer(void);                          /* the camera's yaw, once the scan found it */
 void runtime_fov_set(int percent);
 int runtime_fov_get(void);
 int runtime_fov_clamp(int percent);

@@ -15,6 +15,7 @@
  * (the mouse as a pushed stick instead). */
 #include "runtime.h"
 #include "gpu/bbgpu.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +56,26 @@ static ABI uint32_t hook(void *self, void *viewport, int32_t controller, uint64_
     memcpy(&right_x,image_base+NAME_RIGHT_X,4);
     memcpy(&right_y,image_base+NAME_RIGHT_Y,4);
     const uint64_t now=now_us();
-    if (now-last>=2000) { /* a new frame: the pad's axes come together */
+    const uintptr_t steer=runtime_camscan_steer();
+    if (steer && now-last>=2000) {
+        /* Test: the scan found the yaw the camera follows: the mouse turns it directly. */
+        last=now;
+        float dx=0, dy=0;
+        bbgpu_mouse_take_delta(&dx,&dy);
+        int32_t rot[3];
+        if (!runtime_memory_writable((const void *)(steer-4),12)) runtime_camscan_forget();
+        else if (dx!=0 || dy!=0) {
+            memcpy(rot,(const void *)(steer-4),12); /* pitch, yaw, roll */
+            if (rot[2]!=0 || rot[0]>20000 || rot[0]<-20000) { runtime_camscan_forget(); goto pass; } /* not a rotation any more */
+            const float units=27.0f*scale;       /* 0.15 degree a pixel at 100% */
+            rot[1]+=(int32_t)lrintf(dx*units);
+            int32_t pitch=rot[0]+(int32_t)lrintf((invert ? dy : -dy)*units);
+            if (pitch>14000) pitch=14000;
+            if (pitch<-14000) pitch=-14000;
+            rot[0]=pitch;
+            memcpy((void *)(steer-4),rot,8);
+        }
+    } else if (!steer && now-last>=2000) { /* a new frame: the pad's axes come together */
         last=now;
         /* Last frame's mouse the pad gave no right-stick call to carry: its own call. */
         if (!seen_x && pending_x!=0) original(self,viewport,controller,right_x,pending_x,delta_time,1);
@@ -69,6 +89,7 @@ static ABI uint32_t hook(void *self, void *viewport, int32_t controller, uint64_
         pending_y=(invert ? -dy : dy)*k; /* the game's RightY: positive looks down (tested) */
         if ((dx!=0 || dy!=0) && sent++==0) printf("Mouse look: the mouse sent as the right stick's axes (names %u, %u)\n",right_x,right_y);
     }
+pass:
     if (right_x && key==right_x) { seen_x=1; delta+=pending_x; pending_x=0; }
     else if (right_y && key==right_y) { seen_y=1; delta+=pending_y; pending_y=0; }
     return original(self,viewport,controller,key,delta,delta_time,gamepad);

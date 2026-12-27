@@ -23,6 +23,9 @@ void *runtime_mouse_viewport_client(void);
 extern unsigned char *runtime_guest_image;
 
 static volatile int turn_x, turn_y; /* -1, 0, 1: the stick the scan holds */
+static volatile uintptr_t steer_yaw; /* the yaw the camera follows (pitch before it), once found */
+uintptr_t runtime_camscan_steer(void) { return steer_yaw; }
+void runtime_camscan_forget(void) { if (steer_yaw) printf("Camera scan: the camera's yaw went away (a new level?): press F10 again\n"); steer_yaw=0; }
 static volatile int running;
 
 int runtime_camscan_stick(int *x, int *y) {
@@ -275,6 +278,7 @@ static void *scan(void *arg) {
             }
             write_int(sources[i],read_int(sources[i])-8192);
             sleep_ms(300);
+            if (!steer_yaw) { steer_yaw=sources[i]; printf("Camera scan: mouse look now turns it directly (until the level changes)\n"); }
         } else if (now-was==8192) {
             write_int(sources[i],was); /* not it: put back */
         }
