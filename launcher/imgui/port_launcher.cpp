@@ -2482,8 +2482,8 @@ private:
             Explain("In the game", "", {{"Port settings", "L3 + R3, or Insert"}});
             Card("In this launcher", "", {{"Pages", "L2 and R2"}, {"Settings tabs", "L1 and R1"}, {"Play", "Start"}});
         } else if (tab_ == 6) {
-            Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts. ") +
-                    (ShowXbox() ? "Shown as Xbox buttons" : "Shown as PlayStation buttons") +
+            Explain("The game's buttons", std::string("Deadpool's own layout on PS4, from the game's manual and its prompts, with the ") +
+                    (ShowXbox() ? "Xbox button first, then the PlayStation one" : "PlayStation button first, then the Xbox one") +
                     " (Controls > Button prompts). To change what a button does, use the old launcher (the menu beside Play).", {});
         } else if (tab_ == 3) {
             pc();
@@ -2511,13 +2511,6 @@ private:
         }
         return xbox;
     }
-    static const char* GlyphName(Glyph g, bool xbox) {
-        static const char* const ps[] = {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "Left stick", "Right stick",
-                                         "R3 (press the right stick)", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "Touchpad", "Options"};
-        static const char* const xb[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "Left stick", "Right stick",
-                                         "RS (press the right stick)", "D-pad up", "D-pad down", "D-pad left", "D-pad right", "View", "Menu"};
-        return (xbox ? xb : ps)[g];
-    }
     // One button's picture, centred on (cx, cy), d across.
     void DrawGlyph(float cx, float cy, float d, Glyph g, bool xbox) {
         const ImVec2 c = At(cx, cy);
@@ -2542,7 +2535,21 @@ private:
             }
             return;
         }
-        if (g >= G_UP && g <= G_RIGHT) {  // a plus, the direction's arm lit
+        if (g >= G_UP && g <= G_RIGHT && !xbox) {  // PlayStation: four separate arrows, the direction's lit
+            const float a = r * 0.92f, in = r * 0.22f, h = r * 0.27f;
+            for (int i = 0; i < 4; ++i) {  // up, down, left, right
+                const float dx = i == 2 ? -1.0f : i == 3 ? 1.0f : 0.0f, dy = i == 0 ? -1.0f : i == 1 ? 1.0f : 0.0f;
+                const ImU32 fill = int(g - G_UP) == i ? white : Col(0x4E4E52);
+                const ImVec2 tip(c.x + dx * in, c.y + dy * in), end(c.x + dx * a, c.y + dy * a);
+                const ImVec2 side(dy * h, dx * h);  // across the arm
+                const ImVec2 back_l(end.x + side.x, end.y + side.y), back_r(end.x - side.x, end.y - side.y);
+                const ImVec2 mid_l(tip.x + dx * h + side.x, tip.y + dy * h + side.y), mid_r(tip.x + dx * h - side.x, tip.y + dy * h - side.y);
+                const ImVec2 pts[] = {tip, mid_l, back_l, back_r, mid_r};
+                d_->AddConvexPolyFilled(pts, 5, fill);
+            }
+            return;
+        }
+        if (g >= G_UP && g <= G_RIGHT) {  // Xbox: a plus, the direction's arm lit
             const float a = r * 0.9f, h = r * 0.3f;
             d_->AddRectFilled({c.x - a, c.y - h}, {c.x + a, c.y + h}, Col(0x4E4E52), h * 0.5f);
             d_->AddRectFilled({c.x - h, c.y - a}, {c.x + h, c.y + a}, Col(0x4E4E52), h * 0.5f);
@@ -2610,13 +2617,14 @@ private:
             {G_TOUCHPAD, "Weapons and upgrades", "Weapon select and the upgrade menu."},
             {G_OPTIONS, "Pause", "The pause menu."},
         };
+        // Both controllers' buttons, side by side: the one Button prompts picks first.
         const bool xbox = ShowXbox();
         const auto group = [&](const char* head, const auto& list) {
             Head(head);
             for (const auto& b : list) {
                 Row(b.action, b.hint, false, kControlW, kControlH, [&](float x, float y) {
                     DrawGlyph(x + 24, y + kControlH / 2, 34, b.glyph, xbox);
-                    TextMid(x + 50, y + kControlH / 2, GlyphName(b.glyph, xbox), T().text, SemiBold, 14, kControlW - 54);
+                    DrawGlyph(x + 68, y + kControlH / 2, 34, b.glyph, !xbox);
                 });
             }
         };
