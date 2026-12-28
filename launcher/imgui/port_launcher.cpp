@@ -1863,6 +1863,34 @@ private:
         *value = v == 1;
         return c;
     }
+    // A track with a knob, as the Xbox 360 ports' sliders: drag or click it, or Left / Right when focused
+    // (step at a time); the value after it (unit after the number).
+    bool RangeRow(const char* title, const std::string& hint, int* value, int lo, int hi, int step, int normal, const char* unit) {
+        bool c = false;
+        Row(title, hint, *value != normal, kControlW, kControlH, [&](float x, float y) {
+            const float label_w = 52, tx = x + 10, tw = kControlW - label_w - 20, cy = y + kControlH / 2;
+            Hit("##range", x, y, kControlW - label_w, kControlH, 9);
+            const bool held = ImGui::IsItemActive(), focused = Focused(ImGui::GetItemID());
+            int v = *value;
+            if (held) {
+                const float mx = ImGui::GetIO().MousePos.x, t = std::clamp((mx - At(tx, 0).x) / S(tw), 0.0f, 1.0f);
+                v = lo + int(std::lround(t * float(hi - lo) / float(step))) * step;
+            }
+            if (focused && ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) v -= step;
+            if (focused && ImGui::IsKeyPressed(ImGuiKey_RightArrow)) v += step;
+            v = std::clamp(v, lo, hi);
+            if (v != *value) { *value = v; c = true; }
+            const float t = float(*value - lo) / float(hi - lo), knob = tx + t * tw;
+            Fill(tx, cy - 3, tw, 6, T().border, 3);
+            Fill(tx, cy - 3, knob - tx, 6, T().accent, 3);
+            d_->AddCircleFilled(At(knob, cy), S(held || hot_ ? 10.0f : 9.0f), Col(T().accent), 32);
+            d_->AddCircle(At(knob, cy), S(held || hot_ ? 10.0f : 9.0f), Col(0xFFFFFF), 32, S(1.5f));
+            const std::string text = std::to_string(*value) + unit;
+            TextCentre(x + kControlW - label_w, y, label_w, kControlH, text, T().text, SemiBold, 14);
+        });
+        changed_ |= c;
+        return c;
+    }
     void FieldRow(const char* title, const std::string& hint, char* buffer, size_t size, const char* placeholder, ImGuiInputTextFlags flags = 0,
                   ImGuiInputTextCallback filter = nullptr) {
         Row(title, hint, false, kControlW, kControlH, [&](float x, float y) {
@@ -2317,7 +2345,7 @@ private:
         } else if (tab == 2) {
             settings_.gamepad.clear(); settings_.gamepad_name.clear();
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
-            device_ = 0; vibration_ = true; invert_y_ = false; sens_ = kSensNormal;
+            device_ = 0; vibration_ = true; invert_y_ = false; sens_ = 100;
             for (const char* k : {"keyboard_mouse", "input_device", "vibration", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
             ResetKeys();
         } else if (tab == 3) {
@@ -2796,14 +2824,12 @@ private:
         {"look_left", "Camera left", "", ""},
         {"look_right", "Camera right", "", ""},
     };
-    static constexpr const char* kSensNames[] = {"25%", "50%", "75%", "100%", "125%", "150%", "200%", "250%", "300%"};
-    static constexpr int kSensValues[] = {25, 50, 75, 100, 125, 150, 200, 250, 300}, kSensNormal = 3;
     std::vector<std::string> keys_[std::size(kKeyActions)];
     static constexpr const char* kDeviceNames[] = {"Auto", "Keyboard and mouse", "PlayStation", "Xbox"};
     static constexpr const char* kDeviceIds[] = {"auto", "keyboard", "playstation", "xbox"};
     bool vibration_ = true, invert_y_ = false;
     int device_ = 0;
-    int sens_ = kSensNormal, listen_ = -1, listen_slot_ = 0;
+    int sens_ = 100, listen_ = -1, listen_slot_ = 0;  // sens_: mouse_sensitivity, percent
     uint64_t listen_until_ = 0;
     static std::vector<std::string> SplitKeys(const std::string& text) {
         std::vector<std::string> out;
@@ -2842,11 +2868,7 @@ private:
         vibration_ = PortValue(places_.data, "vibration") != "0";
         invert_y_ = PortValue(places_.data, "mouse_invert_y") == "1";
         const std::string sens = PortValue(places_.data, "mouse_sensitivity");
-        sens_ = kSensNormal;
-        if (!sens.empty()) {
-            const int v = std::atoi(sens.c_str());
-            for (int i = 0; i < Count(kSensNames); ++i) if (std::abs(kSensValues[i] - v) < std::abs(kSensValues[sens_] - v)) sens_ = i;
-        }
+        sens_ = sens.empty() ? 100 : std::clamp(std::atoi(sens.c_str()), 10, 300);
     }
     void SaveKey(size_t i) {
         const std::string key = std::string("key.") + kKeyActions[i].input;
@@ -2930,8 +2952,8 @@ private:
         group("Keys: camera", 19, std::size(kKeyActions));
     }
     void MouseRows() {
-        if (SliderRow("Mouse sensitivity", "How fast the mouse turns the camera.", &sens_, kSensNames, Count(kSensNames), kSensNormal)) {
-            if (sens_ == kSensNormal) RemovePortLine("mouse_sensitivity"); else SetPortValue(places_.data, "mouse_sensitivity", std::to_string(kSensValues[sens_]));
+        if (RangeRow("Mouse sensitivity", "How fast the mouse turns the camera.", &sens_, 10, 300, 5, 100, "%")) {
+            if (sens_ == 100) RemovePortLine("mouse_sensitivity"); else SetPortValue(places_.data, "mouse_sensitivity", std::to_string(sens_));
         }
         if (SwitchRow("Invert mouse Y", "Moving the mouse up looks down.", &invert_y_)) {
             if (invert_y_) SetPortValue(places_.data, "mouse_invert_y", "1"); else RemovePortLine("mouse_invert_y");
