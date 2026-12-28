@@ -75,7 +75,7 @@ void runtime_cheats_tick(void) {
 }
 
 int runtime_cheats_used(void) { return used; }
-void runtime_cheat_infinite_dp(int on) { infinite_dp=on; if (on) used=1; }
+void runtime_cheat_infinite_dp(int on) { infinite_dp=on; if (on) used=1; printf("Cheats: infinite DP points %s\n",on ? "on" : "off"); fflush(stdout); }
 int runtime_cheat_infinite_dp_on(void) { return infinite_dp; }
 void runtime_cheat_add_dp(int amount) {
     const uintptr_t p=pawn();
@@ -150,6 +150,6 @@ void runtime_cheats_init(unsigned char *image, uint64_t size) {
     ammo_hooked=1;
     printf("Cheats: infinite ammo ready (the setter at image+0x%x)\n",AMMO_SET);
 }
-void runtime_cheat_infinite_ammo(int on) { infinite_ammo=(unsigned char)(on!=0); if (on) used=1; }
+void runtime_cheat_infinite_ammo(int on) { infinite_ammo=(unsigned char)(on!=0); if (on) used=1; printf("Cheats: infinite ammo %s\n",on ? "on" : "off"); fflush(stdout); }
 int runtime_cheat_infinite_ammo_on(void) { return infinite_ammo; }
 int runtime_cheat_ammo_ready(void) { return ammo_hooked; }
