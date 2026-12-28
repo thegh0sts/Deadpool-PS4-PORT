@@ -19,7 +19,7 @@
 // the player's own trophy key); Saves lists <port>/user/savedata and backs it up to <port>/save-backups.
 //
 // Development: BB_LAUNCHER_SCREENSHOT=<file.bmp> draws a few frames, saves the last and quits
-// (BB_LAUNCHER_PAGE=settings|trophies|saves and BB_LAUNCHER_TAB=0..5 pick what is shown,
+// (BB_LAUNCHER_PAGE=settings|trophies|saves and BB_LAUNCHER_TAB=0..8 pick what is shown,
 // BB_LAUNCHER_SIZE=<w>x<h> the window, BB_LAUNCHER_SCROLL=<px> how far Settings is scrolled), for checking the layout without a display
 // (SDL_VIDEO_DRIVER=offscreen); with BB_LAUNCHER_PLAY=1 it presses Play first and saves the frame
 // after the game start has ended; BB_LAUNCHER_SAVE=1 saves the settings once.
@@ -1586,16 +1586,16 @@ public:
     }
 
 private:
-    static constexpr int kTabs = 8;
+    static constexpr int kTabs = 9;
     // The tabs shown, in order (their numbers are Tab()'s): a game without online play has no Online.
 #if defined(GAME_DEADPOOL)  // no Online, and one theme: no Appearance
-    static constexpr int kTabOrder[] = {0, 2, 6, 3, 5, 7};  // 6: Buttons, what each one does; 7: Cheats
+    static constexpr int kTabOrder[] = {8, 0, 2, 6, 3, 5, 7};  // 8: Display; 6: Buttons, what each one does; 7: Cheats
 #elif GAME_HAS_ONLINE
     static constexpr int kTabOrder[] = {0, 1, 2, 3, 4, 5};
 #else
     static constexpr int kTabOrder[] = {0, 2, 3, 4, 5};
 #endif
-    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons", "Cheats"};
+    static constexpr const char* kTabNames[kTabs] = {"Graphics", "Online", "Controls", "Game & Paths", "Appearance", "Advanced", "Buttons", "Cheats", "Display"};
 #ifdef _WIN32
     static constexpr int kMoreItems = 2;  // the old launcher, the logs
 #else
@@ -2231,6 +2231,17 @@ private:
             return;
         }
         if (tab == 0) {
+            Head("Textures");
+            if (SliderRow("Texture filtering", "Higher keeps floors and walls at an angle sharp further away; lower is a little faster.",
+                          &aniso_, kAnisoNames, Count(kAnisoNames), 0))
+                SetPortValue(places_.data, "anisotropy", kAnisoIds[aniso_]);
+            if (SliderRow("Texture sharpness", "Sharper shows finer texture detail at a distance (too sharp can shimmer); softer reads less memory.",
+                          &sharp_, kSharpNames, Count(kSharpNames), kSharpNormal))
+                SetPortValue(places_.data, "texture_sharpness", kSharpIds[sharp_]);
+            Head("Effects");
+            for (size_t e = 0; e < std::size(kEffects); ++e)
+                if (SwitchRow(kEffects[e].title, kEffects[e].hint, &effects_[e], true)) SetPortValue(places_.data, kEffects[e].key, effects_[e] ? "1" : "0");
+        } else if (tab == 8) {  // deadpool-port: Display: the picture, the window, the camera
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
                 settings_.display = 0, settings_.size = 0;  // the other ratio's sizes
@@ -2245,16 +2256,6 @@ private:
             SliderRow("FPS limit", "Gameplay runs up to this; the main menu stays at 30.", &settings_.fps, kFpsNames, Count(kFpsNames), normal.fps);
             SliderRow("Present mode", "VSync never tears; Immediate has the least delay.", &settings_.present, kPresentNames, Count(kPresentNames), normal.present);
             SwitchRow("Background shaders", "Fewer hitches when an effect is first seen. Experimental.", &settings_.async);
-            Head("Textures");
-            if (SliderRow("Texture filtering", "Higher keeps floors and walls at an angle sharp further away; lower is a little faster.",
-                          &aniso_, kAnisoNames, Count(kAnisoNames), 0))
-                SetPortValue(places_.data, "anisotropy", kAnisoIds[aniso_]);
-            if (SliderRow("Texture sharpness", "Sharper shows finer texture detail at a distance (too sharp can shimmer); softer reads less memory.",
-                          &sharp_, kSharpNames, Count(kSharpNames), kSharpNormal))
-                SetPortValue(places_.data, "texture_sharpness", kSharpIds[sharp_]);
-            Head("Effects");
-            for (size_t e = 0; e < std::size(kEffects); ++e)
-                if (SwitchRow(kEffects[e].title, kEffects[e].hint, &effects_[e], true)) SetPortValue(places_.data, kEffects[e].key, effects_[e] ? "1" : "0");
             Head("Camera");
             SliderRow("Field of view", "How much of the world the camera shows.", &settings_.fov, kFovNames, Count(kFovNames), normal.fov);
         } else if (tab == 2) {
@@ -2353,10 +2354,11 @@ private:
         if (tab == 6) return;  // Buttons: nothing to reset
         if (tab == 7) { cheat_dp_ = false; SetPortValue(places_.data, "cheat_infinite_dp", "0"); return; }
         const Settings normal;
-        if (tab == 0) {
+        if (tab == 8) {
             settings_.render = normal.render; settings_.size = normal.size; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
             settings_.monitor = 0; settings_.monitor_name.clear(); settings_.fps = normal.fps; settings_.present = normal.present; settings_.async = normal.async;
             settings_.fov = normal.fov;
+        } else if (tab == 0) {
             for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
             aniso_ = 0; sharp_ = kSharpNormal;
             SetPortValue(places_.data, "anisotropy", "0"); SetPortValue(places_.data, "texture_sharpness", "0");
@@ -2387,10 +2389,10 @@ private:
         if (frames_ <= 3 && !Env("BB_LAUNCHER_SCROLL").empty()) ImGui::SetScrollY(float(std::atoi(Env("BB_LAUNCHER_SCROLL").c_str())));  // development
         const bool finding = Finding(), plain = !finding && !only_;
         const std::string game = settings_.GameName(), screen = settings_.Shown();
-        const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 0 ? kTabNames[tab_]
+        const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 8 ? kTabNames[tab_]
                                   : game == screen ? game + " picture, shown at full size" : game + " picture, scaled to " + screen;
         const std::string error = renaming_ ? NameError() : "";
-        const std::string note = !error.empty() ? error : !plain || tab_ == 6 ? "" : tab_ > 2 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
+        const std::string note = !error.empty() ? error : !plain || tab_ == 6 ? "" : (tab_ > 2 && tab_ != 8) || tab_ == 0 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
         Text(X(), 22 - 2.5f, title, T().title, Face::Title, 36, W() - 24);
         const float top = 22 + 38 + 14;
         y_ = top;
@@ -2547,9 +2549,13 @@ private:
             facts.push_back({"Game", Good() ? sfo_.title : check_.state == FolderState::None ? "Not chosen yet" : "Folder needs a look"});
             Card("This PC", "", facts);
         };
-        if (tab_ == 0) {
+        if (tab_ == 8) {
             pc();
             Explain(std::string("Playing at ") + settings_.GameName(), About("Game resolution"), {});
+        } else if (tab_ == 0) {
+            pc();
+            Explain("Graphics", "How textures are filtered and which of the game's own effects it draws. Texture settings take "
+                    "effect the next time the game starts.", {});
         } else if (tab_ == 2) {
             Explain("In the game", "", {{"Port settings", "L3 + R3, or Insert"}});
             Card("In this launcher", "", {{"Pages", "L2 and R2"}, {"Settings tabs", "L1 and R1"}, {"Play", "Start"}});
@@ -3541,7 +3547,7 @@ private:
     char folder_edit_[2048] = "", update_edit_[2048] = "", log_edit_[2048] = "", name_edit_[kProfileNameMax + 1] = "";
     bool update_choose_ = false, log_choose_ = false, changed_ = false, all_done_ = false;
     bool renaming_ = false, focus_name_ = false, delete_sure_ = false, hot_ = false;
-    int trophy_filter_ = 0, theme_ = 0, tab_ = 0, next_tab_ = -1;
+    int trophy_filter_ = 0, theme_ = 0, tab_ = kTabOrder[0], next_tab_ = -1;
     Page page_ = Page::Settings;
     ImDrawList* d_ = nullptr;
     ImVec2 o_;
