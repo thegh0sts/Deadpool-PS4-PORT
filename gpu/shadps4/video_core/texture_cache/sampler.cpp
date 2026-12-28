@@ -5,18 +5,30 @@
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/texture_cache/sampler.h"
+#include "bbport_settings.h"
 
 namespace VideoCore {
 
 Sampler::Sampler(const Vulkan::Instance& instance, const AmdGpu::Sampler& sampler,
                  const AmdGpu::BorderColorBuffer border_color_base, const bool is_depth, float extra_lod_bias) {
     using namespace Vulkan;
-    const bool anisotropy_enable = instance.IsAnisotropicFilteringSupported() &&
-                                   (AmdGpu::IsAnisoFilter(sampler.xy_mag_filter) ||
-                                    AmdGpu::IsAnisoFilter(sampler.xy_min_filter));
-    const float max_anisotropy =
+    // deadpool-port: Texture filtering and Texture sharpness (the launcher's Graphics tab) on the samplers
+    // of mipmapped, filtered textures (the world's), not depth compares or point samplers (UI, look-ups).
+    const auto& bb = BbSettings::Get();
+    const int forced_aniso = bb.anisotropy.load();
+    const bool world = !is_depth && LiverpoolToVK::Filter(sampler.xy_min_filter) == vk::Filter::eLinear &&
+                       sampler.MaxLod() > 0.0f;
+    bool anisotropy_enable = instance.IsAnisotropicFilteringSupported() &&
+                             (AmdGpu::IsAnisoFilter(sampler.xy_mag_filter) ||
+                              AmdGpu::IsAnisoFilter(sampler.xy_min_filter));
+    float max_anisotropy =
         anisotropy_enable ? std::clamp(sampler.MaxAniso(), 1.0f, instance.MaxSamplerAnisotropy())
                           : 1.0f;
+    if (forced_aniso && world && instance.IsAnisotropicFilteringSupported()) {
+        max_anisotropy = std::clamp(float(forced_aniso), 1.0f, instance.MaxSamplerAnisotropy());
+        anisotropy_enable = max_anisotropy > 1.0f;
+    }
+    if (world) extra_lod_bias += float(bb.texture_sharpness.load()) / 10.0f;
     auto border_color = LiverpoolToVK::BorderColor(sampler.border_color_type);
     if (border_color == vk::BorderColor::eFloatCustomEXT &&
         !instance.IsCustomBorderColorSupported()) {

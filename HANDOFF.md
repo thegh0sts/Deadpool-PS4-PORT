@@ -530,3 +530,13 @@ of BC3). texture_cache.cpp asks runtime_key_for_prompt (runtime_pad.c) for the p
 (menus: Enter for OK when bound, the pause key for Back, Enter for Start) and uses its picture; no
 picture or NULL (WASD unchanged, the mouse look) keeps the drawn default. Keys are read at start.
 
+
+## Texture filtering and sharpness (2026-12-29, untested in the game)
+
+Graphics > Textures: Texture filtering (bbport.ini anisotropy: 0 the game's own, 1 off, 2/4/8/16x) and
+Texture sharpness (texture_sharpness: mip bias in tenths, -10 sharpest .. +10 softest). sampler.cpp
+applies both to "world" samplers only: not depth compares, linear min filter, MaxLod > 0 (UI and
+look-up textures keep theirs). Read when each sampler is made: a change needs a restart.
+Next: shadow quality through GSystemSettings (image+0x2620638: MaxShadowResolution,
+ShadowFilterQualityBias, DetailMode; offsets not known yet: dump the struct at run time and match
+the defaults).

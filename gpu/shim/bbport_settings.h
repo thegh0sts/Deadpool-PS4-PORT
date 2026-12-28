@@ -113,6 +113,8 @@ struct Values {
     std::atomic<int> debug_view{DebugNone};
     std::atomic<bool> show_fps{false};
     std::atomic<int> button_prompts{0}; ///< bbport.ini button_prompts: ButtonPromptKeys (texture_cache.cpp)
+    std::atomic<int> anisotropy{0};       ///< bbport.ini anisotropy: deadpool-port, texture filtering: 0 the game's own, else 1/2/4/8/16x
+    std::atomic<int> texture_sharpness{0}; ///< bbport.ini texture_sharpness: deadpool-port, mip bias in tenths (-10 sharper .. +10 softer)
     std::atomic<int> fov{100};    ///< bbport.ini fov: the camera's field of view, percent of the game's own (runtime_fov.c)
     std::atomic<bool> hide_hud{false};     ///< bbport.ini hide_hud: deadpool-port, the game's HUD not drawn
     std::atomic<bool> trophy_popups{true}; ///< bbport.ini trophy_popups: the notice when a trophy unlocks

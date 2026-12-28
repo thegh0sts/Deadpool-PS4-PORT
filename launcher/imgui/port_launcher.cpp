@@ -385,6 +385,13 @@ const char* const kTrophyPlaceNames[] = {"Top", "Top left", "Top right", "Bottom
 const char* const kTrophyPlaceIds[] = {"top", "top_left", "top_right", "bottom", "bottom_left", "bottom_right"};
 // bbport.ini effect_*: the game's own effects, which the game applies live (gpu/shim BbSettings::Effects).
 struct GameEffect { const char* key; const char* title; const char* hint; const char* about; };
+// deadpool-port: texture filtering and sharpness (bbport.ini anisotropy, texture_sharpness: the renderer's
+// samplers, gpu/shadps4/video_core/texture_cache/sampler.cpp). The first / middle is the game's own.
+const char* const kAnisoNames[] = {"Game's own", "Off", "2x", "4x", "8x", "16x"};
+const char* const kAnisoIds[] = {"0", "1", "2", "4", "8", "16"};
+const char* const kSharpNames[] = {"Sharpest", "Sharper", "Game's own", "Softer", "Softest"};
+const char* const kSharpIds[] = {"-10", "-5", "0", "5", "10"};
+constexpr int kSharpNormal = 2;
 const GameEffect kEffects[] = {
     {"effect_motion_blur", "Motion blur", "Blur on fast moves and turns.", "The blur on fast camera turns and quick moves. Off keeps every frame sharp."},
     {"effect_dof", "Depth of field", "Blurs what is far from the focus.", "The blur on what is far from where the camera focuses, mostly in close-ups and cutscenes."},
@@ -1487,6 +1494,8 @@ public:
         if (!box.empty()) fps_box_ = std::clamp((std::atoi(box.c_str()) + 10) / 20, 0, Count(kFpsBoxNames) - 1);
         ListMonitors();
         for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
+        aniso_ = IndexOf(kAnisoIds, Count(kAnisoIds), PortValue(places_.data, "anisotropy"), 0);
+        sharp_ = IndexOf(kSharpIds, Count(kSharpIds), PortValue(places_.data, "texture_sharpness"), kSharpNormal);
         trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
         hide_hud_ = PortValue(places_.data, "hide_hud") == "1";
         cheat_dp_ = PortValue(places_.data, "cheat_infinite_dp") == "1";
@@ -2236,6 +2245,13 @@ private:
             SliderRow("FPS limit", "Gameplay runs up to this; the main menu stays at 30.", &settings_.fps, kFpsNames, Count(kFpsNames), normal.fps);
             SliderRow("Present mode", "VSync never tears; Immediate has the least delay.", &settings_.present, kPresentNames, Count(kPresentNames), normal.present);
             SwitchRow("Background shaders", "Fewer hitches when an effect is first seen. Experimental.", &settings_.async);
+            Head("Textures");
+            if (SliderRow("Texture filtering", "Higher keeps floors and walls at an angle sharp further away; lower is a little faster.",
+                          &aniso_, kAnisoNames, Count(kAnisoNames), 0))
+                SetPortValue(places_.data, "anisotropy", kAnisoIds[aniso_]);
+            if (SliderRow("Texture sharpness", "Sharper shows finer texture detail at a distance (too sharp can shimmer); softer reads less memory.",
+                          &sharp_, kSharpNames, Count(kSharpNames), kSharpNormal))
+                SetPortValue(places_.data, "texture_sharpness", kSharpIds[sharp_]);
             Head("Effects");
             for (size_t e = 0; e < std::size(kEffects); ++e)
                 if (SwitchRow(kEffects[e].title, kEffects[e].hint, &effects_[e], true)) SetPortValue(places_.data, kEffects[e].key, effects_[e] ? "1" : "0");
@@ -2342,6 +2358,8 @@ private:
             settings_.monitor = 0; settings_.monitor_name.clear(); settings_.fps = normal.fps; settings_.present = normal.present; settings_.async = normal.async;
             settings_.fov = normal.fov;
             for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
+            aniso_ = 0; sharp_ = kSharpNormal;
+            SetPortValue(places_.data, "anisotropy", "0"); SetPortValue(places_.data, "texture_sharpness", "0");
         } else if (tab == 2) {
             settings_.gamepad.clear(); settings_.gamepad_name.clear();
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
@@ -3499,6 +3517,7 @@ private:
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
     bool effects_[std::size(kEffects)] = {};  // bbport.ini effect_*, written as they change
+    int aniso_ = 0, sharp_ = kSharpNormal;     // bbport.ini anisotropy, texture_sharpness
     bool cheat_dp_ = false;      // bbport.ini cheat_infinite_dp
     bool hide_hud_ = false;      // bbport.ini hide_hud (also the in-game menu)
     bool trophy_popups_ = true;  // bbport.ini trophy_popups / trophy_position, written as they change

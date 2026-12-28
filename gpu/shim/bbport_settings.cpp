@@ -73,6 +73,10 @@ void Set(Values& v, const std::string& key, const std::string& value) {
     } else if (key == "button_prompts") {
         for (int p = 0; p < ButtonPromptCount; ++p)
             if (value == ButtonPromptKeys[p]) v.button_prompts = p;
+    } else if (key == "anisotropy") {
+        v.anisotropy = i == 1 || i == 2 || i == 4 || i == 8 || i == 16 ? i : 0;
+    } else if (key == "texture_sharpness") {
+        v.texture_sharpness = std::clamp(i, -10, 10);
     } else if (key == "fov") {
         v.fov = std::clamp(i, 50, 150);
     } else if (key == "fps_box") {
@@ -364,6 +368,8 @@ void Save() {
     put("show_fps", flag(v.show_fps));
     put("fps_box", std::to_string(v.fps_box.load()));
     put("fov", std::to_string(v.fov.load()));
+    put("anisotropy", std::to_string(v.anisotropy.load()));
+    put("texture_sharpness", std::to_string(v.texture_sharpness.load()));
     put("button_prompts", ButtonPromptKeys[std::clamp(v.button_prompts.load(), 0, ButtonPromptCount - 1)]);
     put("hide_hud", flag(v.hide_hud));
     put("trophy_popups", flag(v.trophy_popups));
