@@ -2942,7 +2942,8 @@ private:
                         const bool pressed = Hit("##key", bx, y, w, h, 8);
                         const bool clear = hot_ && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && listen_ < 0;
                         ImGui::PopID();
-                        Box(bx, y, w, h, listening ? T().accent : T().panel, listening ? T().accent : T().border, 8);
+                        // No box: the glyph alone; the one listening for a key is filled, the one under the mouse lit.
+                        if (listening) Box(bx, y, w, h, T().accent, T().accent, 8);
                         Hover(bx, y, w, h, 8);
                         // The key's glyph (as on the Buttons tab), "Press any key" while it listens, + for a new one.
                         if (has && !listening) {
