@@ -2232,6 +2232,7 @@ private:
             if (device_ == 0 || device_ == 1) {
                 Head("Keyboard and mouse");
                 MouseRows();
+                KeyRows();
             }
         } else if (tab == 3) {
             PathsTab();
@@ -2318,6 +2319,7 @@ private:
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
             device_ = 0; vibration_ = true; invert_y_ = false; sens_ = kSensNormal;
             for (const char* k : {"keyboard_mouse", "input_device", "vibration", "mouse_invert_y", "mouse_sensitivity"}) RemovePortLine(k);
+            ResetKeys();
         } else if (tab == 3) {
             // the game folder stays
         } else {
@@ -2801,7 +2803,8 @@ private:
     static constexpr const char* kDeviceIds[] = {"auto", "keyboard", "playstation", "xbox"};
     bool vibration_ = true, invert_y_ = false;
     int device_ = 0;
-    int sens_ = kSensNormal;
+    int sens_ = kSensNormal, listen_ = -1, listen_slot_ = 0;
+    uint64_t listen_until_ = 0;
     static std::vector<std::string> SplitKeys(const std::string& text) {
         std::vector<std::string> out;
         size_t at = 0;
@@ -2844,6 +2847,87 @@ private:
             const int v = std::atoi(sens.c_str());
             for (int i = 0; i < Count(kSensNames); ++i) if (std::abs(kSensValues[i] - v) < std::abs(kSensValues[sens_] - v)) sens_ = i;
         }
+    }
+    void SaveKey(size_t i) {
+        const std::string key = std::string("key.") + kKeyActions[i].input;
+        if (keys_[i] == SplitKeys(kKeyActions[i].normal)) RemovePortLine(key);
+        else SetPortValue(places_.data, key, JoinKeys(keys_[i]));
+    }
+    void ResetKeys() {
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) { keys_[i] = SplitKeys(kKeyActions[i].normal); RemovePortLine(std::string("key.") + kKeyActions[i].input); }
+        listen_ = -1;
+    }
+    // The key or mouse button pressed while a box listens (main loop, before ImGui sees it): true takes the event.
+public:
+    bool CaptureKey(const SDL_Event& e) {
+        if (listen_ < 0) return false;
+        std::string name;
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) name = SDL_GetScancodeName(e.key.scancode);
+        else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            const int b = e.button.button;
+            name = b == SDL_BUTTON_LEFT ? "Mouse Left" : b == SDL_BUTTON_RIGHT ? "Mouse Right" : b == SDL_BUTTON_MIDDLE ? "Mouse Middle"
+                 : b == SDL_BUTTON_X1 ? "Mouse 4" : b == SDL_BUTTON_X2 ? "Mouse 5" : "";
+        } else if (e.type == SDL_EVENT_MOUSE_WHEEL && e.wheel.y != 0) {
+            name = (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -e.wheel.y : e.wheel.y) > 0 ? "Wheel Up" : "Wheel Down";
+        } else {
+            return e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP || e.type == SDL_EVENT_TEXT_INPUT;
+        }
+        if (name.empty()) return true;
+        const size_t at = size_t(listen_);
+        // The key leaves any other action that had it.
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) {
+            if (i == at) continue;
+            auto& k = keys_[i];
+            if (std::find(k.begin(), k.end(), name) == k.end()) continue;
+            k.erase(std::remove(k.begin(), k.end(), name), k.end());
+            SaveKey(i);
+            Report(name + " moved from " + kKeyActions[i].action + " to " + kKeyActions[at].action + ".", Tone::Plain);
+        }
+        auto& k = keys_[at];
+        k.erase(std::remove(k.begin(), k.end(), name), k.end());
+        if (listen_slot_ < int(k.size())) k[size_t(listen_slot_)] = name;
+        else k.push_back(name);
+        SaveKey(at);
+        listen_ = -1;
+        return true;
+    }
+private:
+    // The keys, each action with up to three: click a box, press a key or mouse button; right-click clears it.
+    // The game's own prompts show the first key of each (gpu/shim/bbport_key_art.h).
+    void KeyRows() {
+        if (listen_ >= 0 && SDL_GetTicks() > listen_until_) listen_ = -1;  // nothing pressed: it stops listening
+        const auto group = [&](const char* head, size_t from, size_t to) {
+            Head(head);
+            for (size_t i = from; i < to; ++i) {
+                const KeyAction& a = kKeyActions[i];
+                const bool changed = keys_[i] != SplitKeys(a.normal);
+                Row(a.action, a.hint, changed, kControlW, kControlH - 8, [&](float x, float y) {
+                    const float gap = 7, w = (kControlW - gap * (kKeySlots - 1)) / kKeySlots, h = kControlH - 8;
+                    for (int slot = 0; slot < kKeySlots; ++slot) {
+                        const float bx = x + float(slot) * (w + gap);
+                        const bool listening = listen_ == int(i) && listen_slot_ == std::min(slot, int(keys_[i].size()));
+                        const bool has = slot < int(keys_[i].size());
+                        if (!has && slot > int(keys_[i].size())) continue;  // one empty box after the keys
+                        ImGui::PushID(slot);
+                        const bool pressed = Hit("##key", bx, y, w, h, 8);
+                        const bool clear = hot_ && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && listen_ < 0;
+                        ImGui::PopID();
+                        Box(bx, y, w, h, listening ? T().accent : T().panel, listening ? T().accent : T().border, 8);
+                        Hover(bx, y, w, h, 8);
+                        const std::string text = listening ? "Press a key" : has ? keys_[i][size_t(slot)] : "+";
+                        TextCentre(bx, y, w, h, text, listening ? T().on_accent : has ? T().text : T().dim, SemiBold, TextW(text, SemiBold, 13) > w - 12 ? 11.5f : 13);
+                        if (pressed && listen_ < 0) { listen_ = int(i); listen_slot_ = slot; listen_until_ = SDL_GetTicks() + 6000; }
+                        if (clear && has) { keys_[i].erase(keys_[i].begin() + slot); SaveKey(i); }
+                    }
+                });
+            }
+        };
+        group("Keys: moving", 0, 6);
+        group("Keys: fighting", 6, 9);
+        group("Keys: guns and gadgets", 9, 13);
+        group("Keys: look and switch", 13, 17);
+        group("Keys: menus", 17, 19);
+        group("Keys: camera", 19, std::size(kKeyActions));
     }
     void MouseRows() {
         if (SliderRow("Mouse sensitivity", "How fast the mouse turns the camera.", &sens_, kSensNames, Count(kSensNames), kSensNormal)) {
@@ -3479,6 +3563,7 @@ int main(int, char**) {
     while (!quit) {
         SDL_Event event;
         const auto handle = [&] {
+            if (launcher.CaptureKey(event)) { redraw = 3; return; }  // a key box listening for its key
             ImGui_ImplSDL3_ProcessEvent(&event);
             redraw = 3;  // hover, focus and menus settle over a few frames
             if (event.type == SDL_EVENT_QUIT) quit = true;

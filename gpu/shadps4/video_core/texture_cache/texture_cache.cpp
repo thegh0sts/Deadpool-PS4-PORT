@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstring>
 #include <filesystem>
 #include <unordered_set>
 #include <xxhash.h>
 #include "bbport_button_art.h"
+#include "bbport_key_art.h"
 #include "bbport_settings.h"
+extern "C" const char* runtime_key_for_prompt(const char* prompt, int menu); // src/runtime_pad.c
 extern "C" int runtime_prompt_style(void); // src/runtime_pad.c: 0 PlayStation, 1 Xbox, 2 keyboard and mouse, 3 its main menu
 
 #include "bbport_toggles.h"
@@ -1156,6 +1159,20 @@ void TextureCache::RefreshImage(Image& image) {
         // Rows of blocks, as the detiler leaves them: the copies' offsets and pitches fit as they are.
         // 3: the main menu, where Back is Escape (the Circle prompts' own picture there).
         const unsigned char* art = style == 3 && prompt->kbm_menu ? prompt->kbm_menu : style >= 2 ? prompt->kbm : prompt->bc3;
+        // The player's own key (bbport.ini key.* lines): its picture, at the prompt's size.
+        if (style >= 2) {
+            if (const char* key = runtime_key_for_prompt(prompt->name, style == 3)) {
+                bool found = false;
+                for (const auto& k : BbKeyArt::Keys) {
+                    if (k.size == prompt->size && std::strcmp(k.name, key) == 0) {
+                        art = k.bc3;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) std::printf("Button prompts: no picture for the key \"%s\"; %s shows the default\n", key, prompt->name);
+            }
+        }
         auto& staging = buffer_cache.GetStreamBuffer();
         const u64 at = staging.Copy(art, prompt->bytes, 16);
         for (auto& copy : image_copies) {

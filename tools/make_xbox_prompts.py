@@ -131,7 +131,7 @@ KEY_SIDE = (12, 12, 14, 255)
 KEY_RIM = (150, 150, 158, 255)
 
 
-def keycap(size, label, wide=False):
+def keycap(size, label, wide=False, arrow=None):
     """A key seen from the front: a light rim, a dark top over a darker side, the key's name in white.
     Wide keys (Space, Shift) fill the width at half the height."""
     n = size * SS
@@ -143,6 +143,14 @@ def keycap(size, label, wide=False):
     d.rounded_rectangle((x0 + w, y0 + w, x1 - w, y1 - w), radius=r - w, fill=KEY_SIDE)
     d.rounded_rectangle((x0 + w, y0 + w, x1 - w, y1 - w - side), radius=r - w, fill=KEY_TOP)
     cy = (y0 + y1 - side) / 2
+    if arrow:  # an arrow key: a white triangle pointing its way
+        k = n * 0.17
+        dx, dy = {'up': (0, -1), 'down': (0, 1), 'left': (-1, 0), 'right': (1, 0)}[arrow]
+        cx = n / 2
+        tip = (cx + dx * k, cy + dy * k)
+        back = (cx - dx * k * 0.7, cy - dy * k * 0.7)
+        d.polygon([tip, (back[0] + dy * k, back[1] + dx * k), (back[0] - dy * k, back[1] - dx * k)], fill=WHITE)
+        return im
     px = round(n * (0.30 if wide else 0.52 if len(label) == 1 else 0.36 if len(label) <= 3 else 0.27))
     f = font(px)
     while d.textbbox((0, 0), label, font=f)[2] > (x1 - x0) - 4 * w and px > 8:
@@ -173,6 +181,14 @@ def mouse(size, part):
     ww, wh = n * 0.05, n * 0.09
     d.rounded_rectangle((mid - ww, y0 + bh * 0.15, mid + ww, y0 + bh * 0.15 + wh * 2), radius=ww,
                         fill=WHITE if part == 'middle' else KEY_RIM)  # the wheel, lit for a middle click
+    if part in ('side4', 'side5'):  # the side buttons, on the left: 5 (forward) above 4 (back)
+        by = split + (n * 0.04 if part == 'side5' else n * 0.17)
+        d.rounded_rectangle((x0 - n * 0.07, by, x0 + w, by + n * 0.10), radius=n * 0.03, fill=WHITE)
+    if part in ('wheelup', 'wheeldown'):  # the wheel lit, an arrow beside it
+        d.rounded_rectangle((mid - ww, y0 + bh * 0.15, mid + ww, y0 + bh * 0.15 + wh * 2), radius=ww, fill=WHITE)
+        k, ty, sgn = n * 0.08, y0 + bh * 0.15 + wh, (-1 if part == 'wheelup' else 1)
+        tx = x1 + n * 0.10
+        d.polygon([(tx, ty + sgn * k), (tx - k, ty - sgn * k * 0.6), (tx + k, ty - sgn * k * 0.6)], fill=WHITE)
     if part == 'move':  # arrows left and right of it
         k = n * 0.09
         for dx in (-1, 1):
@@ -213,6 +229,38 @@ PROMPTS = [
     ('touchpad',     0x1e58edb5fb5dba20, 32, view, lambda s: keycap(s, 'TAB')),
     ('options',      0xfba47c5c9d31b739, 32, menu, lambda s: keycap(s, 'ESC')),
 ]
+
+
+# Every key a binding can name (SDL's scancode names, as src/runtime_pad.c reads them) and the mouse's
+# inputs: the in-game prompts follow the player's own keys (texture_cache.cpp, runtime_key_for_prompt).
+KEY_NAMES = (
+    [chr(c) for c in range(ord('A'), ord('Z') + 1)] + [str(i) for i in range(1, 10)] + ['0'] +
+    ['Return', 'Escape', 'Backspace', 'Tab', 'Space', '-', '=', '[', ']', '\\', '#', ';', "'", '`', ',', '.', '/',
+     'CapsLock'] + [f'F{i}' for i in range(1, 13)] +
+    ['PrintScreen', 'ScrollLock', 'Pause', 'Insert', 'Home', 'PageUp', 'Delete', 'End', 'PageDown',
+     'Right', 'Left', 'Down', 'Up', 'Numlock', 'Keypad /', 'Keypad *', 'Keypad -', 'Keypad +', 'Keypad Enter'] +
+    [f'Keypad {i}' for i in range(1, 10)] + ['Keypad 0', 'Keypad .', 'NonUSBackslash', 'Application',
+     'Left Ctrl', 'Left Shift', 'Left Alt', 'Left GUI', 'Right Ctrl', 'Right Shift', 'Right Alt', 'Right GUI'])
+KEY_LABELS = {
+    'Return': 'ENTER', 'Escape': 'ESC', 'Backspace': 'BKSP', 'Space': 'SPACE', 'Tab': 'TAB', 'CapsLock': 'CAPS',
+    'PrintScreen': 'PRTSC', 'ScrollLock': 'SCRLK', 'Pause': 'PAUSE', 'Insert': 'INS', 'Home': 'HOME',
+    'PageUp': 'PGUP', 'Delete': 'DEL', 'End': 'END', 'PageDown': 'PGDN', 'Numlock': 'NUM',
+    'Keypad Enter': 'ENTER', 'NonUSBackslash': '\\', 'Application': 'MENU',
+    'Left Ctrl': 'CTRL', 'Left Shift': 'SHIFT', 'Left Alt': 'ALT', 'Left GUI': 'WIN',
+    'Right Ctrl': 'R CTRL', 'Right Shift': 'R SHIFT', 'Right Alt': 'R ALT', 'Right GUI': 'R WIN',
+}
+ARROWS = {'Up': 'up', 'Down': 'down', 'Left': 'left', 'Right': 'right'}
+MOUSE_PARTS = {'Mouse Left': 'left', 'Mouse Right': 'right', 'Mouse Middle': 'middle', 'Mouse 4': 'side4',
+               'Mouse 5': 'side5', 'Wheel Up': 'wheelup', 'Wheel Down': 'wheeldown'}
+
+
+def key_maker(name):
+    if name in MOUSE_PARTS:
+        return lambda s: mouse(s, MOUSE_PARTS[name])
+    if name in ARROWS:
+        return lambda s: keycap(s, '', arrow=ARROWS[name])
+    label = KEY_LABELS.get(name) or (('N' + name[7:]) if name.startswith('Keypad ') else name.upper())
+    return lambda s: keycap(s, label, wide=len(label) >= 4)
 
 
 def render(make, size):
@@ -295,6 +343,21 @@ def main():
         lines.append(f'    {{0x{h:016x}ull, {size}, "{name}", k_{name}, {size * size}, k_{name}_kbm, {menu}}},')
     lines += ['};', '} // namespace BbButtonArt', '']
     (ROOT / 'gpu/shim/bbport_button_art.h').write_text('\n'.join(lines))
+    keys = ['// Generated by tools/make_xbox_prompts.py: a keyboard-and-mouse prompt for every key a binding can',
+            '// name, at the game\'s two prompt sizes (32 and 64), for the in-game prompts that follow the player\'s',
+            '// own keys. BC3, one mip, blocks in rows. Do not edit: run the tool.',
+            '#pragma once', '#include <cstdint>', '', 'namespace BbKeyArt {',
+            'struct Key { const char* name; std::uint32_t size; const unsigned char* bc3; };']
+    entries = []
+    for i, name in enumerate(list(KEY_NAMES) + list(MOUSE_PARTS)):
+        for size in (32, 64):
+            data = bc3(render(key_maker(name), size))
+            assert len(data) == size * size
+            keys.append(f'inline constexpr unsigned char k_{i}_{size}[{len(data)}] = {{{",".join(f"0x{b:02x}" for b in data)}}};')
+            cname = name.replace('\\', '\\\\').replace('"', '\\"')
+            entries.append(f'    {{"{cname}", {size}, k_{i}_{size}}},')
+    keys += ['inline constexpr Key Keys[] = {'] + entries + ['};', '} // namespace BbKeyArt', '']
+    (ROOT / 'gpu/shim/bbport_key_art.h').write_text('\n'.join(keys))
     if len(sys.argv) > 2 and sys.argv[1] == '--preview':
         cell = 128
         cols = (len(previews) + 2) // 3

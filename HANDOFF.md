@@ -518,3 +518,15 @@ array of 0x30-byte records with 0x100000e at -0x20; later 0x1001eb90d8, 0x100d1b
 won't find it by address: the finder's "Watch what changes it" (a hardware write breakpoint, DR0, on
 every thread; Windows) logs the instruction that writes it, to patch the decrement itself.
 
+## Bindable keys (2026-12-28, untested in the game)
+
+The launcher's Controls tab, Keyboard and mouse section, has the key rows again (Keys: moving,
+fighting, guns and gadgets, look and switch, menus, camera; the old Keyboard tab's code): click a
+box and press a key or mouse button, right-click clears, up to three per action, a key moves off its
+old action. bbport.ini key.<action>= lines, only for actions that differ from the defaults.
+In-game prompts follow them: tools/make_xbox_prompts.py also writes gpu/shim/bbport_key_art.h, a
+picture for each of 108 keys (SDL scancode names) and 7 mouse inputs at 32 and 64 px (226, ~0.5 MB
+of BC3). texture_cache.cpp asks runtime_key_for_prompt (runtime_pad.c) for the prompt's first key
+(menus: Enter for OK when bound, the pause key for Back, Enter for Start) and uses its picture; no
+picture or NULL (WASD unchanged, the mouse look) keeps the drawn default. Keys are read at start.
+

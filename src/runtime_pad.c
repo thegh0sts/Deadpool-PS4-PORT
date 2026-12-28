@@ -911,6 +911,40 @@ int runtime_pad_is_xbox(void) {
     pthread_mutex_unlock(&lock);
     return result;
 }
+/* deadpool-port: the key the in-game prompt picture prompt (gpu/shim/bbport_button_art.h's names) shows:
+ * the first key bound to its input, as the binding names it (SDL's name, or Mouse Left and so on;
+ * gpu/shim/bbport_key_art.h has a picture for each), or NULL for the drawn default (the WASD and mouse
+ * pictures). In menus (menu=1) OK shows Enter when Enter is OK, Back the pause key (Escape is Back
+ * there) and Start Enter (the start screen). */
+static const char *key_name(int code) {
+    if (code>=KEY_MOUSE_LEFT && code<KEY_END) return mouse_names[code-KEY_MOUSE_LEFT];
+    const char *n=SDL_GetScancodeName((SDL_Scancode)code);
+    return n && n[0] ? n : NULL;
+}
+static const char *first_key(int input) { return bindings[input].key_count ? key_name(bindings[input].keys[0]) : NULL; }
+const char *runtime_key_for_prompt(const char *prompt, int menu) {
+    if (!bindings_ready) return NULL;
+    if (!strncmp(prompt,"cross",5)) {
+        if (menu) for (int i=0;i<bindings[IN_CROSS].key_count;++i) if (bindings[IN_CROSS].keys[i]==SDL_SCANCODE_RETURN) return "Return";
+        return first_key(IN_CROSS);
+    }
+    if (!strncmp(prompt,"circle",6)) return menu && bindings[IN_OPTIONS].key_count ? first_key(IN_OPTIONS) : first_key(IN_CIRCLE);
+    if (!strcmp(prompt,"options")) return menu ? "Return" : first_key(IN_OPTIONS);
+    static const struct { const char *prompt; int input; } map[]={
+        {"square",IN_SQUARE}, {"triangle",IN_TRIANGLE}, {"l1",IN_L1}, {"r1",IN_R1}, {"l2",IN_L2}, {"r2",IN_R2},
+        {"r3",IN_R3}, {"l3",IN_L3}, {"dpad_up",IN_UP}, {"dpad_down",IN_DOWN}, {"dpad_left",IN_LEFT},
+        {"dpad_right",IN_RIGHT}, {"touchpad",IN_TOUCHPAD},
+    };
+    for (size_t i=0;i<sizeof(map)/sizeof(map[0]);++i) if (!strcmp(prompt,map[i].prompt)) return first_key(map[i].input);
+    if (!strcmp(prompt,"lstick")) { /* WASD as drawn, unless moving is on other keys: then the forward key */
+        const int wasd=bindings[IN_MOVE_UP].key_count && bindings[IN_MOVE_UP].keys[0]==SDL_SCANCODE_W &&
+                       bindings[IN_MOVE_LEFT].key_count && bindings[IN_MOVE_LEFT].keys[0]==SDL_SCANCODE_A &&
+                       bindings[IN_MOVE_DOWN].key_count && bindings[IN_MOVE_DOWN].keys[0]==SDL_SCANCODE_S &&
+                       bindings[IN_MOVE_RIGHT].key_count && bindings[IN_MOVE_RIGHT].keys[0]==SDL_SCANCODE_D;
+        return wasd ? NULL : first_key(IN_MOVE_UP);
+    }
+    return NULL; /* rstick: the mouse, drawn */
+}
 /* deadpool-port: menus (the main menu, or one over the game): OK shows Enter and Back Escape. */
 static int runtime_menu_keys(void) { return !runtime_in_gameplay() || bbgpu_menu_open(); }
 /* deadpool-port: the game's button prompts: 0 PlayStation, 1 Xbox, 2 keyboard and mouse, 3 keyboard and
