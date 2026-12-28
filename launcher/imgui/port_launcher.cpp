@@ -2714,6 +2714,14 @@ private:
         }
         return w;
     }
+    // How wide InputGlyph draws a key, to centre it.
+    float GlyphW(const std::string& name) {
+        if (name == "Mouse 4" || name == "Mouse 5") return 32;
+        if (name == "Wheel Up" || name == "Wheel Down") return 36;
+        if (name.rfind("Mouse ", 0) == 0) return 22;
+        if (name == "Up" || name == "Down" || name == "Left" || name == "Right") return 30;
+        return std::max(name == "Space" ? 70.0f : 30.0f, TextW(KeyLabel(name), SemiBold, 12) + 16);
+    }
     float InputGlyph(float x, float cy, const std::string& name) {
         static const char* const mice[] = {"Mouse Left", "Mouse Right", "Mouse Middle", "Mouse 4", "Mouse 5", "Wheel Up", "Wheel Down"};
         for (int i = 0; i < 7; ++i) if (name == mice[i]) return MouseGlyph(x, cy, i);
@@ -2936,8 +2944,14 @@ private:
                         ImGui::PopID();
                         Box(bx, y, w, h, listening ? T().accent : T().panel, listening ? T().accent : T().border, 8);
                         Hover(bx, y, w, h, 8);
-                        const std::string text = listening ? "Press a key" : has ? keys_[i][size_t(slot)] : "+";
-                        TextCentre(bx, y, w, h, text, listening ? T().on_accent : has ? T().text : T().dim, SemiBold, TextW(text, SemiBold, 13) > w - 12 ? 11.5f : 13);
+                        // The key's glyph (as on the Buttons tab), "Press any key" while it listens, + for a new one.
+                        if (has && !listening) {
+                            const std::string& name = keys_[i][size_t(slot)];
+                            InputGlyph(bx + (w - GlyphW(name)) / 2, y + h / 2, name);
+                        } else {
+                            const std::string text = listening ? "Press any key" : "+";
+                            TextCentre(bx, y, w, h, text, listening ? T().on_accent : T().dim, SemiBold, TextW(text, SemiBold, 13) > w - 12 ? 11.5f : 13);
+                        }
                         if (pressed && listen_ < 0) { listen_ = int(i); listen_slot_ = slot; listen_until_ = SDL_GetTicks() + 6000; }
                         if (clear && has) { keys_[i].erase(keys_[i].begin() + slot); SaveKey(i); }
                     }
