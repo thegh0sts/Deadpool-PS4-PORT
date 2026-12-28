@@ -2301,10 +2301,8 @@ private:
         const Settings normal;
         if (tab == 6) { ButtonsTab(); return; }
         if (tab == 7) {  // deadpool-port: cheats on from the start (bbport.ini cheat_*; runtime_cheats.c)
-            Head("DP points");
             if (SwitchRow("Infinite DP points", "DP points stay at 999,999.", &cheat_dp_))
                 SetPortValue(places_.data, "cheat_infinite_dp", cheat_dp_ ? "1" : "0");
-            Head("Guns");
             if (SwitchRow("Infinite ammo", "No gun runs out of bullets.", &cheat_ammo_))
                 SetPortValue(places_.data, "cheat_infinite_ammo", cheat_ammo_ ? "1" : "0");
             return;
