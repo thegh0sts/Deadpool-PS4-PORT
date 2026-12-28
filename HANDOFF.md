@@ -527,6 +527,8 @@ then Next search for the HUD's number (20): 4 left; watching the first logged on
 mouse hook): the setter's 16 bytes (checked) jump to a stub that keeps the old count when the new one is lower
 and the flag is on; in-game Cheats > Guns, launcher Cheats tab (bbport.ini cheat_infinite_ammo=1). Untested.
 Enemies' guns share the setter. EU eboot offsets; the NA one is only hooked if its bytes match there.
+Launcher Cheats tab layout (the owner's rule, 2026-12-29): one switch row per cheat, no section headings.
+Every future cheat follows it: a SwitchRow writing bbport.ini cheat_<name>=1, reset in Reset(7).
 
 ## Bindable keys (2026-12-28, untested in the game)
 
