@@ -527,7 +527,8 @@ then Next search for the HUD's number (20): 4 left; watching the first logged on
 mouse hook): the setter's 16 bytes (checked) jump to a stub that keeps the old count when the new one is lower
 and the flag is on; in-game Cheats > Guns, launcher Cheats tab (bbport.ini cheat_infinite_ammo=1). Untested.
 Enemies' guns share the setter. EU eboot offsets; the NA one is only hooked if its bytes match there.
-Gadgets (2026-12-29, searching): a grenade search (Snapshot, throw, Changed by -1, Next search 4) left a
+Gadgets (2026-12-29): grenades go through the ammo setter: with Infinite ammo on the count stays (owner's
+test), so the cheat is "Infinite ammo and grenades". Before that test: a grenade search (Snapshot, throw, Changed by -1, Next search 4) left a
 float (the HUD's copy; image+0x9730a0 is a Scaleform value setter) and two ints; one, 0x1008e670e4, sits in
 an object laid out as the guns' (+0x3a4, same pointers at -0x364/-0x36c/-0x3a4/-0x3c4), so it may already
 go through the ammo setter. Watch now covers the first 4 results (DR0-DR3) and logs which one each

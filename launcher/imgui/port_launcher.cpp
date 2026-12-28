@@ -2304,7 +2304,7 @@ private:
             // The owner's layout: one SwitchRow per cheat, no headings; a new cheat is one more row here.
             if (SwitchRow("Infinite DP points", "DP points stay at 999,999.", &cheat_dp_))
                 SetPortValue(places_.data, "cheat_infinite_dp", cheat_dp_ ? "1" : "0");
-            if (SwitchRow("Infinite ammo", "No gun runs out of bullets.", &cheat_ammo_))
+            if (SwitchRow("Infinite ammo and grenades", "No gun runs out of bullets, and grenades never run out.", &cheat_ammo_))
                 SetPortValue(places_.data, "cheat_infinite_ammo", cheat_ammo_ ? "1" : "0");
             return;
         }

@@ -413,7 +413,7 @@ void Cheats() {
     MenuSection(BbSettings::MenuText("Guns", "Оружие"));
     bool ammo = runtime_cheat_infinite_ammo_on() != 0;
     ImGui::BeginDisabled(!runtime_cheat_ammo_ready());
-    if (ImGui::Checkbox(BbSettings::MenuText("Infinite ammo", "Бесконечные патроны"), &ammo)) runtime_cheat_infinite_ammo(ammo);
+    if (ImGui::Checkbox(BbSettings::MenuText("Infinite ammo and grenades", "Бесконечные патроны и гранаты"), &ammo)) runtime_cheat_infinite_ammo(ammo);
     ImGui::EndDisabled();
     Hint(BbSettings::MenuText(runtime_cheats_used()
                                   ? "Cheats were used: trophies won't unlock until you restart the game."
