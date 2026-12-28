@@ -436,7 +436,9 @@ int NearestOf(const int* values, int count, int value) {
 
 // The settings of launcher.ini (the Windows launcher's file) and, for the game's own ones, bbport.ini
 // (kPortKeys): the launcher reads both into one Ini and writes each key back to its own file.
-const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov"};
+// deadpool-port: the Graphics tab too (texture filtering, sharpness, the effects): each profile has its own.
+const char* const kPortKeys[] = {"output_size", "temporal", "fps_limit", "fullscreen", "async_pipelines", "fov",
+                                 "anisotropy", "texture_sharpness", "effect_motion_blur", "effect_dof", "effect_ssao", "effect_game_aa", "effect_bloom", "effect_distortion", "effect_lens_flares"};
 bool IsPortKey(const std::string& key) {
     for (const char* k : kPortKeys) if (key == k) return true;
     return false;
@@ -454,6 +456,8 @@ struct Settings {
     std::string monitor_name;  // Monitor: 0 the primary, else its number in SDL's order (launcher.ini display = BB_DISPLAY), and its name
     int monitor = 0;
     int fov = kFovNormal;
+    int aniso = 0, sharp = kSharpNormal;                 // deadpool-port: Graphics > Textures
+    bool effects[std::size(kEffects)] = {true, true, true, true, true, true, true};  // Graphics > Effects
     bool update_never = true, menu_trace = false, validation = false, dark = true;
     bool fullscreen = false, clear_cache = false, frame_stats = false, async = false, center_cal = true, dlc = true, skip_logos = false;
 
@@ -483,6 +487,9 @@ struct Settings {
         display = IndexOf(Displays(render).ids, Displays(render).count, ini.Get("output_size"), 0);
         fps = IndexOf(kFpsLimits, Count(kFpsLimits), ini.Get("fps_limit"), kFpsNormal);
         fov = IndexOf(kFovIds, Count(kFovIds), ini.Get("fov"), kFovNormal);
+        aniso = IndexOf(kAnisoIds, Count(kAnisoIds), ini.Get("anisotropy"), 0);
+        sharp = IndexOf(kSharpIds, Count(kSharpIds), ini.Get("texture_sharpness"), kSharpNormal);
+        for (size_t e = 0; e < std::size(kEffects); ++e) effects[e] = ini.Get(kEffects[e].key) != "0";
         present = IndexOf(kPresentIds, Count(kPresentIds), ini.Get("present_mode"), 0);
         // temporal, else the keys of v0.3 test builds before it (fsr1=0 was off); unset is FSR 1.
         const std::string temporal = ini.Get("temporal");
@@ -514,6 +521,9 @@ struct Settings {
         ini.Set("output_size", Displays(render).ids[display]);
         ini.Set("fps_limit", kFpsLimits[fps]);
         ini.Set("fov", kFovIds[fov]);
+        ini.Set("anisotropy", kAnisoIds[aniso]);
+        ini.Set("texture_sharpness", kSharpIds[sharp]);
+        for (size_t e = 0; e < std::size(kEffects); ++e) ini.Set(kEffects[e].key, effects[e] ? "1" : "0");
         ini.Set("present_mode", kPresentIds[present]);
         ini.Set("temporal", kUpscalerIds[upscaler]);
         ini.Set("fullscreen", fullscreen ? "1" : "0");
@@ -1233,7 +1243,8 @@ std::vector<Backup> ListBackups(const std::string& folder) {
 // bbport.ini (kProfileKeys). Picking one copies them into those files, so what runs the game needs to
 // know nothing about profiles. The game folder and Advanced are shared. ----
 const char* const kProfileKeys[] = {"aspect", "screen_size", "output_size", "display", "monitor_name", "fullscreen", "fps_limit", "present_mode", "temporal",
-                                    "async_pipelines", "fov", "gamepad", "gamepad_name", "language", "pad_deadzone", "pad_deadzone_outer", "pad_center_cal"};
+                                    "async_pipelines", "fov", "gamepad", "gamepad_name", "language", "pad_deadzone", "pad_deadzone_outer", "pad_center_cal",
+                                    "anisotropy", "texture_sharpness", "effect_motion_blur", "effect_dof", "effect_ssao", "effect_game_aa", "effect_bloom", "effect_distortion", "effect_lens_flares"};
 constexpr size_t kProfileNameMax = 24;
 struct Profile { std::string name; Ini values; };
 // The file name of a profile: its name without what Windows doesn't allow in one.
@@ -1309,10 +1320,50 @@ struct Profiles {
             list[size_t(active)].values = Pick(current);
         }
     }
+    // deadpool-port: ready-made profiles, from the settings in use with the Display and Graphics tabs
+    // set for each: made once (launcher-ui.ini presets=1), so one deleted or changed stays so.
+    struct Preset { const char* name; int size; const char* fps; int aniso; int sharp; bool effects[std::size(kEffects)]; };
+    // size: the index in the ratio's Game resolution list (16:9 1080p, 1440p, 4K; 21:9 2560x1080, 3440x1440,
+    // 3840x1600); effects in kEffects' order: motion blur, depth of field, AO, FXAA, bloom, heat haze, lens flares.
+    static constexpr Preset kPresets[] = {
+        {"Low", 0, "60", 1, 1, {false, false, false, true, true, false, false}},
+        {"Medium", 0, "60", 3, 2, {false, true, true, true, true, true, false}},
+        {"High", 1, "60", 4, 2, {true, true, true, true, true, true, true}},
+        {"Ultra", 2, "120", 5, 3, {true, true, true, true, true, true, true}},
+    };
+    // Adds the presets missing by name; returns how many were made.
+    int MakePresets(const Ini& current) {
+        int made = 0;
+        for (const Preset& pr : kPresets) {
+            if (Find(pr.name) >= 0) continue;
+            Settings v;
+            v.From(current);
+            v.size = std::min(pr.size, GameSizes(v.render).count - 1);
+            v.fps = IndexOf(kFpsLimits, Count(kFpsLimits), pr.fps, kFpsNormal);
+            v.aniso = pr.aniso;
+            v.sharp = pr.sharp;
+            for (size_t e = 0; e < std::size(kEffects); ++e) v.effects[e] = pr.effects[e];
+            Ini all;
+            v.To(all);
+            Profile p{pr.name, Pick(all)};
+            if (Write(p)) { list.push_back(p); ++made; }
+        }
+        // The active one stays the same after sorting.
+        const std::string active_name = active >= 0 && active < int(list.size()) ? list[size_t(active)].name : "";
+        Sort();
+        if (!active_name.empty()) active = Find(active_name);
+        return made;
+    }
     void Sort() {  // Default first, then by name
-        std::stable_sort(list.begin(), list.end(), [](const Profile& a, const Profile& b) {
-            const bool da = a.name == "Default", db = b.name == "Default";
-            return da != db ? da : Lower(a.name) < Lower(b.name);
+        // deadpool-port: then the presets in their order (Low to Ultra), then the rest by name.
+        const auto rank = [](const std::string& n) {
+            if (n == "Default") return 0;
+            for (size_t i = 0; i < std::size(kPresets); ++i) if (n == kPresets[i].name) return int(i) + 1;
+            return 100;
+        };
+        std::stable_sort(list.begin(), list.end(), [&](const Profile& a, const Profile& b) {
+            const int ra = rank(a.name), rb = rank(b.name);
+            return ra != rb ? ra < rb : Lower(a.name) < Lower(b.name);
         });
     }
     // "1080p to 1440p, FSR 1.0"
@@ -1470,6 +1521,10 @@ public:
         Ini now;
         settings_.To(now);
         profiles_.Load(places_.data, own_.Get("profile"), now);
+        if (own_.Get("presets") != "1") {  // deadpool-port: Low / Medium / High / Ultra, once
+            profiles_.MakePresets(now);
+            own_.Set("presets", "1");
+        }
         SaveOwn();
         SDL_strlcpy(update_edit_, settings_.update.c_str(), sizeof update_edit_);
         SDL_strlcpy(folder_edit_, settings_.game.c_str(), sizeof folder_edit_);
@@ -1493,9 +1548,6 @@ public:
         const std::string box = PortValue(places_.data, "fps_box");
         if (!box.empty()) fps_box_ = std::clamp((std::atoi(box.c_str()) + 10) / 20, 0, Count(kFpsBoxNames) - 1);
         ListMonitors();
-        for (size_t e = 0; e < std::size(kEffects); ++e) effects_[e] = PortValue(places_.data, kEffects[e].key) != "0";
-        aniso_ = IndexOf(kAnisoIds, Count(kAnisoIds), PortValue(places_.data, "anisotropy"), 0);
-        sharp_ = IndexOf(kSharpIds, Count(kSharpIds), PortValue(places_.data, "texture_sharpness"), kSharpNormal);
         trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
         hide_hud_ = PortValue(places_.data, "hide_hud") == "1";
         cheat_dp_ = PortValue(places_.data, "cheat_infinite_dp") == "1";
@@ -2232,15 +2284,12 @@ private:
         }
         if (tab == 0) {
             Head("Textures");
-            if (SliderRow("Texture filtering", "Higher keeps floors and walls at an angle sharp further away; lower is a little faster.",
-                          &aniso_, kAnisoNames, Count(kAnisoNames), 0))
-                SetPortValue(places_.data, "anisotropy", kAnisoIds[aniso_]);
-            if (SliderRow("Texture sharpness", "Sharper shows finer texture detail at a distance (too sharp can shimmer); softer reads less memory.",
-                          &sharp_, kSharpNames, Count(kSharpNames), kSharpNormal))
-                SetPortValue(places_.data, "texture_sharpness", kSharpIds[sharp_]);
+            SliderRow("Texture filtering", "Higher keeps floors and walls at an angle sharp further away; lower is a little faster.",
+                      &settings_.aniso, kAnisoNames, Count(kAnisoNames), 0);
+            SliderRow("Texture sharpness", "Sharper shows finer texture detail at a distance (too sharp can shimmer); softer reads less memory.",
+                      &settings_.sharp, kSharpNames, Count(kSharpNames), kSharpNormal);
             Head("Effects");
-            for (size_t e = 0; e < std::size(kEffects); ++e)
-                if (SwitchRow(kEffects[e].title, kEffects[e].hint, &effects_[e], true)) SetPortValue(places_.data, kEffects[e].key, effects_[e] ? "1" : "0");
+            for (size_t e = 0; e < std::size(kEffects); ++e) SwitchRow(kEffects[e].title, kEffects[e].hint, &settings_.effects[e], true);
         } else if (tab == 8) {  // deadpool-port: Display: the picture, the window, the camera
             Head("Picture");
             if (SliderRow("Screen ratio", "16:9 for most screens, 21:9 for ultrawide ones.", &settings_.render, kRatioNames, Count(kRatioNames), normal.render))
@@ -2359,9 +2408,8 @@ private:
             settings_.monitor = 0; settings_.monitor_name.clear(); settings_.fps = normal.fps; settings_.present = normal.present; settings_.async = normal.async;
             settings_.fov = normal.fov;
         } else if (tab == 0) {
-            for (size_t e = 0; e < std::size(kEffects); ++e) { effects_[e] = true; SetPortValue(places_.data, kEffects[e].key, "1"); }
-            aniso_ = 0; sharp_ = kSharpNormal;
-            SetPortValue(places_.data, "anisotropy", "0"); SetPortValue(places_.data, "texture_sharpness", "0");
+            for (size_t e = 0; e < std::size(kEffects); ++e) settings_.effects[e] = true;
+            settings_.aniso = 0; settings_.sharp = kSharpNormal;
         } else if (tab == 2) {
             settings_.gamepad.clear(); settings_.gamepad_name.clear();
             settings_.dead_inner = normal.dead_inner; settings_.dead_outer = normal.dead_outer; settings_.center_cal = normal.center_cal;
@@ -2392,7 +2440,7 @@ private:
         const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 8 ? kTabNames[tab_]
                                   : game == screen ? game + " picture, shown at full size" : game + " picture, scaled to " + screen;
         const std::string error = renaming_ ? NameError() : "";
-        const std::string note = !error.empty() ? error : !plain || tab_ == 6 ? "" : (tab_ > 2 && tab_ != 8) || tab_ == 0 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
+        const std::string note = !error.empty() ? error : !plain || tab_ == 6 ? "" : tab_ > 2 && tab_ != 8 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
         Text(X(), 22 - 2.5f, title, T().title, Face::Title, 36, W() - 24);
         const float top = 22 + 38 + 14;
         y_ = top;
@@ -3522,8 +3570,6 @@ private:
     Trophies trophies_;
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
-    bool effects_[std::size(kEffects)] = {};  // bbport.ini effect_*, written as they change
-    int aniso_ = 0, sharp_ = kSharpNormal;     // bbport.ini anisotropy, texture_sharpness
     bool cheat_dp_ = false;      // bbport.ini cheat_infinite_dp
     bool hide_hud_ = false;      // bbport.ini hide_hud (also the in-game menu)
     bool trophy_popups_ = true;  // bbport.ini trophy_popups / trophy_position, written as they change
