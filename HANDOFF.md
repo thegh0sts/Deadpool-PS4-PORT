@@ -217,7 +217,7 @@ them). BB_KEYBOARD=0/1 overrides keyboard on/off. Deadpool's own
 default keys are in src/runtime_pad.c bind_defaults and, the same, in the launcher (kKeyActions, shown on
 the Buttons tab; Controls has the on/off switch, mouse sensitivity and invert Y; no rebinding in the
 launcher, the user asked for it to go): WASD move, mouse look, Space/Return jump, Q light, E heavy,
-Left Shift/Backspace counter, Mouse Right aim, Mouse Left fire, R reload-interact, G gadget, Mouse Middle swap
+Left Shift/Backspace counter, Mouse Left aim, Mouse Right fire (the owner's binds, 2026-12-29), R reload-interact, G gadget, Mouse Middle swap
 shoulder, T/Up look at, 1/2/3 and the arrows the d-pad (wheel: next gun / next melee), Tab weapons
 and upgrades, Escape pause. These are the port's choice: Deadpool PC's 2013 defaults were not found
 in a citable form (players called them awkward). Key names are SDL scancode names plus Mouse Left,

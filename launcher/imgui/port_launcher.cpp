@@ -2817,8 +2817,8 @@ private:
         {"square", "Light attack", "A quick melee strike.", "Q"},
         {"triangle", "Heavy attack", "A slower, harder melee strike.", "E"},
         {"circle", "Counter / evade", "Teleports out of the way, or counters an attack. Also Back in menus.", "Left Shift,Backspace"},
-        {"l2", "Target lock / fine aim", "Locks onto an enemy, or aims closely.", "Mouse Right"},
-        {"r2", "Fire gun", "Fires the ranged weapon.", "Mouse Left"},
+        {"l2", "Target lock / fine aim", "Locks onto an enemy, or aims closely.", "Mouse Left"},
+        {"r2", "Fire gun", "Fires the ranged weapon.", "Mouse Right"},
         {"l1", "Reload / interact / momentum", "Reloads, uses what's in front of you, or a momentum attack.", "R"},
         {"r1", "Throw gadget", "Throws the gadget you have.", "G"},
         {"up", "Look at", "Looks at something when the game asks you to.", "T,Up"},
@@ -2925,6 +2925,15 @@ private:
     // The keys, each action with up to three: click a box, press a key or mouse button; right-click clears it.
     // The game's own prompts show the first key of each (gpu/shim/bbport_key_art.h).
     void KeyRows() {
+        // The keys back to the defaults (src/runtime_pad.c bind_defaults), the rest of the tab as it is.
+        bool all_default = true;
+        for (size_t i = 0; i < std::size(kKeyActions); ++i) all_default &= keys_[i] == SplitKeys(kKeyActions[i].normal);
+        Row("Reset key binds", "Puts every action back on its default key.", !all_default, kControlW, kControlH, [&](float x, float y) {
+            if (Button("##reset_keys", x, y, kControlW, kControlH, "Reset key binds", Look::Lined, 14, 9, !all_default)) {
+                ResetKeys();
+                Report("Key binds reset to the defaults.", Tone::Plain);
+            }
+        });
         if (listen_ >= 0 && SDL_GetTicks() > listen_until_) listen_ = -1;  // nothing pressed: it stops listening
         const auto group = [&](const char* head, size_t from, size_t to) {
             Head(head);

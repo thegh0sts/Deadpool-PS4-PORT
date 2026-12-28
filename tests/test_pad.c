@@ -110,7 +110,7 @@ int main(void) {
     /* deadpool-port: mouse buttons and the wheel as keys; the mouse as the right stick. */
     assert(bindings[IN_SQUARE].key_count==1 && bindings[IN_SQUARE].keys[0]==KEY_MOUSE_LEFT);
     assert(bindings[IN_LEFT].key_count==2 && bindings[IN_LEFT].keys[1]==KEY_WHEEL_DOWN);
-    assert(bindings[IN_TRIANGLE].keys[0]==SDL_SCANCODE_E && bindings[IN_L2].keys[0]==KEY_MOUSE_RIGHT && mouse_sensitivity==200 && mouse_invert_y==1);
+    assert(bindings[IN_TRIANGLE].keys[0]==SDL_SCANCODE_E && bindings[IN_L2].keys[0]==KEY_MOUSE_LEFT && mouse_sensitivity==200 && mouse_invert_y==1);
     {
         PadData m; memset(&m,0,sizeof m); m.right_x=m.right_y=128;
         apply_mouse_look(&m);
