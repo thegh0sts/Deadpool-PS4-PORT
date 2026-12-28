@@ -389,8 +389,8 @@ struct GameEffect { const char* key; const char* title; const char* hint; const 
 // samplers, gpu/shadps4/video_core/texture_cache/sampler.cpp). The first / middle is the game's own.
 const char* const kAnisoNames[] = {"Game's own", "Off", "2x", "4x", "8x", "16x"};
 const char* const kAnisoIds[] = {"0", "1", "2", "4", "8", "16"};
-const char* const kSharpNames[] = {"Sharpest", "Sharper", "Game's own", "Softer", "Softest"};
-const char* const kSharpIds[] = {"-10", "-5", "0", "5", "10"};
+const char* const kSharpNames[] = {"Softest", "Softer", "Game's own", "Sharper", "Sharpest"};  // soft on the left
+const char* const kSharpIds[] = {"10", "5", "0", "-5", "-10"};
 constexpr int kSharpNormal = 2;
 const GameEffect kEffects[] = {
     {"effect_motion_blur", "Motion blur", "Blur on fast moves and turns.", "The blur on fast camera turns and quick moves. Off keeps every frame sharp."},
