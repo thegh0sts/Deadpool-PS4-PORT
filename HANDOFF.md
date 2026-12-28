@@ -520,6 +520,13 @@ every thread; Windows) logs the instruction that writes it, to patch the decreme
 Watch works (2026-12-29: no freeze, 68 threads, writers logged). The first watched search had ended on
 a float (-50.49, written ~600 times in a few seconds by image+0x508a1b) whose bits fell by 1 twice:
 int searches now skip values outside -100000..10000000 (int_like), so floats can't pass as ints.
+Found (2026-12-29): two shots in a row never kept the address, so: Snapshot, one shot, Changed by -1,
+then Next search for the HUD's number (20): 4 left; watching the first logged one writer, image+0xaeccf6,
+4 times for 4 shots. It's the end of a setter, image+0xaeccf0: mov [rdi+0x3a4],esi; jmp image+0xaecd00
+(getter image+0xaecce0: mov eax,[rdi+0x3a4]). Infinite ammo (runtime_cheats_init, from probe.c after the
+mouse hook): the setter's 16 bytes (checked) jump to a stub that keeps the old count when the new one is lower
+and the flag is on; in-game Cheats > Guns, launcher Cheats tab (bbport.ini cheat_infinite_ammo=1). Untested.
+Enemies' guns share the setter. EU eboot offsets; the NA one is only hooked if its bytes match there.
 
 ## Bindable keys (2026-12-28, untested in the game)
 

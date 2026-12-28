@@ -5,6 +5,11 @@
  * controller is the one mouse look finds (runtime_mouse.c). The numbers matching the DP shown were
  * copies the HUD refills from this one.
  *
+ * Ammo: every gun's count is an int at +0x3a4 of its object, and every change to it goes through one
+ * setter, image+0xaeccf0 (mov [rdi+0x3a4],esi; then on to image+0xaecd00), found with the cheat finder's
+ * "Watch what changes it" (the getter is image+0xaecce0). With Infinite ammo the setter keeps the old count
+ * when the new one is lower: no gun runs dry, whichever object it is in (enemies' guns too).
+ *
  * Trophies: while cheats are used in a session, unlocks aren't saved (runtime_services.c). */
 #include "runtime.h"
 #include <stdio.h>
@@ -17,6 +22,8 @@ enum { PAWN=0x118, PAWN_VTABLE=0x1eb1440, DP=0x6e4 };
 uintptr_t runtime_player_controller(void); /* runtime_mouse.c */
 
 static volatile int infinite_dp, used;
+static volatile unsigned char infinite_ammo; /* read by the setter's stub */
+static int ammo_hooked;
 static volatile float pending_dp=-1.0f;
 
 static int safe_read(void *to, uintptr_t from, size_t n) {
@@ -112,3 +119,37 @@ void runtime_cheat_dump_pawn(void) {
     before_pawn=p;
     fflush(stdout);
 }
+
+/* Infinite ammo: the setter's 16 bytes become a jump to a stub (made before the game runs, while the
+ * image is writable; probe.c). Another eboot (bytes not as expected): no hook, the cheat does nothing. */
+enum { AMMO_SET=0xaeccf0, AMMO_NEXT=0xaecd00 };
+static const unsigned char ammo_site[16]={0x89,0xb7,0xa4,0x03,0x00,0x00, 0xe9,0x05,0x00,0x00,0x00, 0x0f,0x1f,0x44,0x00,0x00};
+void runtime_cheats_init(unsigned char *image, uint64_t size) {
+    if (size<AMMO_NEXT || memcmp(image+AMMO_SET,ammo_site,sizeof(ammo_site))) { printf("Cheats: the ammo setter not found; no infinite ammo\n"); return; }
+#ifdef _WIN32
+    unsigned char *stub=VirtualAlloc(NULL,4096,MEM_RESERVE|MEM_COMMIT,PAGE_EXECUTE_READWRITE);
+#else
+    unsigned char *stub=NULL; /* Windows only, as the port */
+#endif
+    if (!stub) { printf("Cheats: no memory for the ammo hook\n"); return; }
+    unsigned char *at=stub;
+    const uint64_t flag=(uint64_t)(uintptr_t)&infinite_ammo, next=(uint64_t)(uintptr_t)(image+AMMO_NEXT);
+    *at++=0x48; *at++=0xb8; memcpy(at,&flag,8); at+=8;              /* movabs rax, &infinite_ammo */
+    *at++=0x80; *at++=0x38; *at++=0x00;                             /* cmp byte [rax], 0 */
+    *at++=0x74; *at++=0x0e;                                         /* je store */
+    static const unsigned char keep[]={0x3b,0xb7,0xa4,0x03,0x00,0x00, /* cmp esi, [rdi+0x3a4] */
+                                       0x7d,0x06,                     /* jge store: not lower */
+                                       0x8b,0xb7,0xa4,0x03,0x00,0x00, /* mov esi, [rdi+0x3a4]: keep it */
+                                       0x89,0xb7,0xa4,0x03,0x00,0x00};/* store: mov [rdi+0x3a4], esi */
+    memcpy(at,keep,sizeof(keep)); at+=sizeof(keep);
+    *at++=0xff; *at++=0x25; memset(at,0,4); at+=4; memcpy(at,&next,8); /* jmp [rip+0] -> image+0xaecd00 */
+    unsigned char *site=image+AMMO_SET;
+    const uint64_t to=(uint64_t)(uintptr_t)stub;
+    site[0]=0xff; site[1]=0x25; memset(site+2,0,4); memcpy(site+6,&to,8);
+    site[14]=0x90; site[15]=0x90;
+    ammo_hooked=1;
+    printf("Cheats: infinite ammo ready (the setter at image+0x%x)\n",AMMO_SET);
+}
+void runtime_cheat_infinite_ammo(int on) { infinite_ammo=(unsigned char)(on!=0); if (on) used=1; }
+int runtime_cheat_infinite_ammo_on(void) { return infinite_ammo; }
+int runtime_cheat_ammo_ready(void) { return ammo_hooked; }

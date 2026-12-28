@@ -50,6 +50,8 @@ int runtime_in_gameplay(void);                                  /* runtime_fps.c
 void runtime_mouse_level_changed(void);
 void runtime_cheats_tick(void);                                 /* runtime_cheats.c: each pad sample */
 void runtime_cheat_infinite_dp(int on);                         /* runtime_cheats.c */
+void runtime_cheat_infinite_ammo(int on);                       /* runtime_cheats.c */
+void runtime_cheats_init(unsigned char *image, uint64_t size);  /* runtime_cheats.c: the ammo hook, before the game runs */
 int runtime_cheats_used(void);                                  /* a cheat was used this session: trophies not saved */                         /* runtime_mouse.c: a map package opened */
 uintptr_t runtime_camscan_steer(void);                          /* the camera's yaw, once the scan found it */
 void runtime_fov_set(int percent);

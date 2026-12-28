@@ -397,6 +397,9 @@ extern "C" int runtime_cheat_infinite_dp_on(void);
 extern "C" void runtime_cheat_add_dp(int amount);
 extern "C" int runtime_cheat_dp(void);
 extern "C" int runtime_cheats_used(void);
+extern "C" void runtime_cheat_infinite_ammo(int on);
+extern "C" int runtime_cheat_infinite_ammo_on(void);
+extern "C" int runtime_cheat_ammo_ready(void);
 extern "C" void runtime_cheat_dump_pawn(void);
 void Cheats() {
     MenuSection(BbSettings::MenuText("DP points", "Очки DP"));
@@ -407,6 +410,11 @@ void Cheats() {
     ImGui::SameLine();
     if (dp >= 0) ImGui::Text(BbSettings::MenuText("DP now: %d", "Сейчас DP: %d"), dp);
     else ImGui::TextUnformatted(BbSettings::MenuText("(in a level)", "(в уровне)"));
+    MenuSection(BbSettings::MenuText("Guns", "Оружие"));
+    bool ammo = runtime_cheat_infinite_ammo_on() != 0;
+    ImGui::BeginDisabled(!runtime_cheat_ammo_ready());
+    if (ImGui::Checkbox(BbSettings::MenuText("Infinite ammo", "Бесконечные патроны"), &ammo)) runtime_cheat_infinite_ammo(ammo);
+    ImGui::EndDisabled();
     Hint(BbSettings::MenuText(runtime_cheats_used()
                                   ? "Cheats were used: trophies won't unlock until you restart the game."
                                   : "Using a cheat stops trophies unlocking until you restart the game. Not saved.",

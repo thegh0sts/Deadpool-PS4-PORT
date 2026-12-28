@@ -1539,6 +1539,7 @@ public:
         trophy_popups_ = PortValue(places_.data, "trophy_popups") != "0";
         hide_hud_ = PortValue(places_.data, "hide_hud") == "1";
         cheat_dp_ = PortValue(places_.data, "cheat_infinite_dp") == "1";
+        cheat_ammo_ = PortValue(places_.data, "cheat_infinite_ammo") == "1";
         trophy_place_ = IndexOf(kTrophyPlaceIds, Count(kTrophyPlaceIds), PortValue(places_.data, "trophy_position"), 0);
         LoadKeys();
         LoadPageArt();
@@ -2303,6 +2304,9 @@ private:
             Head("DP points");
             if (SwitchRow("Infinite DP points", "DP points stay at 999,999.", &cheat_dp_))
                 SetPortValue(places_.data, "cheat_infinite_dp", cheat_dp_ ? "1" : "0");
+            Head("Guns");
+            if (SwitchRow("Infinite ammo", "No gun runs out of bullets.", &cheat_ammo_))
+                SetPortValue(places_.data, "cheat_infinite_ammo", cheat_ammo_ ? "1" : "0");
             return;
         }
         if (tab == 0) {
@@ -2425,7 +2429,12 @@ private:
     // A tab's choices back to the defaults; names, addresses, the account and the game folder stay.
     void Reset(int tab) {
         if (tab == 6) return;  // Buttons: nothing to reset
-        if (tab == 7) { cheat_dp_ = false; SetPortValue(places_.data, "cheat_infinite_dp", "0"); return; }
+        if (tab == 7) {
+            cheat_dp_ = cheat_ammo_ = false;
+            SetPortValue(places_.data, "cheat_infinite_dp", "0");
+            SetPortValue(places_.data, "cheat_infinite_ammo", "0");
+            return;
+        }
         const Settings normal;
         if (tab == 8) {
             settings_.render = normal.render; settings_.size = normal.size; settings_.display = normal.display; settings_.upscaler = normal.upscaler; settings_.fullscreen = normal.fullscreen;
@@ -3615,6 +3624,7 @@ private:
     std::vector<SDL_Texture*> pictures_;
     SDL_Texture* page_art_ = nullptr;  // LoadPageArt
     bool cheat_dp_ = false;      // bbport.ini cheat_infinite_dp
+    bool cheat_ammo_ = false;    // bbport.ini cheat_infinite_ammo
     bool hide_hud_ = false;      // bbport.ini hide_hud (also the in-game menu)
     bool trophy_popups_ = true;  // bbport.ini trophy_popups / trophy_position, written as they change
     int trophy_place_ = 0;
