@@ -2964,7 +2964,6 @@ private:
         group("Keys: guns and gadgets", 9, 13);
         group("Keys: look and switch", 13, 17);
         group("Keys: menus", 17, 19);
-        group("Keys: camera", 19, std::size(kKeyActions));
     }
     void MouseRows() {
         if (RangeRow("Mouse sensitivity", "How fast the mouse turns the camera.", &sens_, 10, 300, 5, 100, "%")) {
