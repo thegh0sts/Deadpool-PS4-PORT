@@ -61,6 +61,7 @@ static int float_like(uint32_t raw) {
     const float a=f<0 ? -f : f;
     return f==f && (raw==0 || (a>1e-4f && a<1e8f));
 }
+static int int_like(uint32_t raw) { const int32_t v=(int32_t)raw; return v>-100000 && v<10000000; }
 /* delta's meaning: an amount, or with direction searches DELTA_DOWN / DELTA_UP / DELTA_SAME. */
 enum { DELTA_DOWN=-2147483647-1, DELTA_UP=2147483647, DELTA_SAME=2147483646 };
 static int direction(void) { return delta==DELTA_DOWN || delta==DELTA_UP || delta==DELTA_SAME; }
@@ -68,12 +69,18 @@ static int direction(void) { return delta==DELTA_DOWN || delta==DELTA_UP || delt
 static int moved_by(uint32_t before, uint32_t now, int kind) {
     if (direction()) {
         if (delta==DELTA_SAME) return before==now;
-        if (kind==K_INT) { const int32_t d=(int32_t)(now-before); return delta==DELTA_UP ? d>0 && d<1000000 : d<0 && d>-1000000; }
+        if (kind==K_INT) {
+            if (!int_like(before) || !int_like(now)) return 0;
+            const int32_t d=(int32_t)(now-before);
+            return delta==DELTA_UP ? d>0 : d<0;
+        }
         float a, b; memcpy(&a,&before,4); memcpy(&b,&now,4);
         if (!float_like(before) || !float_like(now)) return 0;
         return delta==DELTA_UP ? b>a : b<a;
     }
-    if (kind==K_INT) return (int32_t)(now-before)==delta;
+    /* A game number (ammo, a count) is small: a float's bits stepping by one ulp aren't one
+     * (the first ammo search ended on -50.49, a float that crept down by 1 twice). */
+    if (kind==K_INT) return (int32_t)(now-before)==delta && int_like(before) && int_like(now);
     float a, b; memcpy(&a,&before,4); memcpy(&b,&now,4);
     const float d=b-a;
     return a==a && b==b && d>(float)delta-0.01f && d<(float)delta+0.01f;

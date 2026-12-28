@@ -517,6 +517,9 @@ shot), but each search on the same gun ended at other addresses (0x100d710c48 / 
 array of 0x30-byte records with 0x100000e at -0x20; later 0x1001eb90d8, 0x100d1b0a28). So the cheat
 won't find it by address: the finder's "Watch what changes it" (a hardware write breakpoint, DR0, on
 every thread; Windows) logs the instruction that writes it, to patch the decrement itself.
+Watch works (2026-12-29: no freeze, 68 threads, writers logged). The first watched search had ended on
+a float (-50.49, written ~600 times in a few seconds by image+0x508a1b) whose bits fell by 1 twice:
+int searches now skip values outside -100000..10000000 (int_like), so floats can't pass as ints.
 
 ## Bindable keys (2026-12-28, untested in the game)
 
