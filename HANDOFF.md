@@ -541,14 +541,16 @@ Next: shadow quality through GSystemSettings (image+0x2620638: MaxShadowResoluti
 ShadowFilterQualityBias, DetailMode; offsets not known yet: dump the struct at run time and match
 the defaults).
 
-## Ready-made profiles (2026-12-29, untested on Windows)
-- Graphics tab settings (anisotropy, texture_sharpness, effect_*) are now per-profile: in Settings, kProfileKeys and
-  kPortKeys (mirrored into bbport.ini on Save), not the old global SetPortValue. An existing bbport.ini's values
-  land in the active profile on start (LoadSettings reads kPortKeys).
-- Profiles::MakePresets adds Low / Medium / High / Ultra once (launcher-ui.ini presets=1, so a deleted or edited
-  one stays so), each from the settings in use with these changed:
+## Quality presets (2026-12-29, untested on Windows)
+- Graphics tab settings (anisotropy, texture_sharpness, effect_*) are per-profile: in Settings, kProfileKeys and
+  kPortKeys (mirrored into bbport.ini on Save). An existing bbport.ini's values land in the active profile on start.
+- The Graphics tab opens with leaning preset tiles (PresetTiles, after the Vodka launcher's look): Low / Medium /
+  High / Ultra / Custom. A tile sets the profile in use (ApplyPreset); the lit one is PresetOf(settings_), Custom
+  for any other mix. The side card shows what the tile under the mouse (or the one in use) sets; the page title is
+  "<Preset> preset" / "Your own mix" (+ " on your <graphics card>" when known).
   - Low: 1080p, 60 FPS, filtering Off, Softer, only FXAA and bloom on
   - Medium: 1080p, 60 FPS, 4x, game's sharpness, motion blur and lens flares off
   - High: 1440p, 60 FPS, 8x, game's sharpness, all effects on
   - Ultra: 4K, 120 FPS, 16x, Sharper, all effects on
-  Sizes are the ratio's list index (21:9: 2560x1080 / 3440x1440 / 3840x1600). Sorted Default, Low..Ultra, then by name.
+  Sizes are the ratio's list index (21:9: 2560x1080 / 3440x1440 / 3840x1600).
+- A first try (3c9b8e9) made these as profiles in <data>/profiles; replaced by the tiles, no longer made.

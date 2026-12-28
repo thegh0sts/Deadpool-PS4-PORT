@@ -540,6 +540,38 @@ struct Settings {
 };
 
 
+// deadpool-port: the Graphics tab's quality presets. Each sets the game resolution and FPS limit (Display) and
+// the Graphics tab, in the profile in use; any other mix is Custom. size: the index in the ratio's Game
+// resolution list (16:9 1080p / 1440p / 4K, 21:9 2560x1080 / 3440x1440 / 3840x1600); effects in kEffects' order:
+// motion blur, depth of field, ambient occlusion, FXAA, bloom, heat haze, lens flares.
+struct Preset { const char *name, *tagline; int size; const char* fps; int aniso, sharp; bool effects[std::size(kEffects)]; };
+constexpr Preset kPresets[] = {
+    {"Low", "The most FPS, with the lightest effects.", 0, "60", 1, 1, {false, false, false, true, true, false, false}},
+    {"Medium", "Smooth FPS with a clean picture.", 0, "60", 3, 2, {false, true, true, true, true, true, false}},
+    {"High", "A sharper picture with every effect.", 1, "60", 4, 2, {true, true, true, true, true, true, true}},
+    {"Ultra", "The best picture, for a fast graphics card.", 2, "120", 5, 3, {true, true, true, true, true, true, true}},
+};
+constexpr int kCustom = int(std::size(kPresets));
+int PresetSize(const Preset& p, int render) { return std::min(p.size, GameSizes(render).count - 1); }
+int PresetOf(const Settings& v) {
+    for (int i = 0; i < kCustom; ++i) {
+        const Preset& p = kPresets[i];
+        bool same = v.size == PresetSize(p, v.render) && v.fps == IndexOf(kFpsLimits, Count(kFpsLimits), p.fps, kFpsNormal) &&
+                    v.aniso == p.aniso && v.sharp == p.sharp;
+        for (size_t e = 0; e < std::size(kEffects); ++e) same = same && v.effects[e] == p.effects[e];
+        if (same) return i;
+    }
+    return kCustom;
+}
+void ApplyPreset(Settings& v, int i) {
+    const Preset& p = kPresets[i];
+    v.size = PresetSize(p, v.render);
+    v.fps = IndexOf(kFpsLimits, Count(kFpsLimits), p.fps, kFpsNormal);
+    v.aniso = p.aniso;
+    v.sharp = p.sharp;
+    for (size_t e = 0; e < std::size(kEffects); ++e) v.effects[e] = p.effects[e];
+}
+
 // ---- the game folder: what sce_sys/param.sfo says ----
 struct Sfo { std::string title, version; };  // version: APP_VER, or VERSION when that is higher (a backport's)
 bool ReadSfo(const std::string& folder, Sfo& out) {
@@ -1320,50 +1352,10 @@ struct Profiles {
             list[size_t(active)].values = Pick(current);
         }
     }
-    // deadpool-port: ready-made profiles, from the settings in use with the Display and Graphics tabs
-    // set for each: made once (launcher-ui.ini presets=1), so one deleted or changed stays so.
-    struct Preset { const char* name; int size; const char* fps; int aniso; int sharp; bool effects[std::size(kEffects)]; };
-    // size: the index in the ratio's Game resolution list (16:9 1080p, 1440p, 4K; 21:9 2560x1080, 3440x1440,
-    // 3840x1600); effects in kEffects' order: motion blur, depth of field, AO, FXAA, bloom, heat haze, lens flares.
-    static constexpr Preset kPresets[] = {
-        {"Low", 0, "60", 1, 1, {false, false, false, true, true, false, false}},
-        {"Medium", 0, "60", 3, 2, {false, true, true, true, true, true, false}},
-        {"High", 1, "60", 4, 2, {true, true, true, true, true, true, true}},
-        {"Ultra", 2, "120", 5, 3, {true, true, true, true, true, true, true}},
-    };
-    // Adds the presets missing by name; returns how many were made.
-    int MakePresets(const Ini& current) {
-        int made = 0;
-        for (const Preset& pr : kPresets) {
-            if (Find(pr.name) >= 0) continue;
-            Settings v;
-            v.From(current);
-            v.size = std::min(pr.size, GameSizes(v.render).count - 1);
-            v.fps = IndexOf(kFpsLimits, Count(kFpsLimits), pr.fps, kFpsNormal);
-            v.aniso = pr.aniso;
-            v.sharp = pr.sharp;
-            for (size_t e = 0; e < std::size(kEffects); ++e) v.effects[e] = pr.effects[e];
-            Ini all;
-            v.To(all);
-            Profile p{pr.name, Pick(all)};
-            if (Write(p)) { list.push_back(p); ++made; }
-        }
-        // The active one stays the same after sorting.
-        const std::string active_name = active >= 0 && active < int(list.size()) ? list[size_t(active)].name : "";
-        Sort();
-        if (!active_name.empty()) active = Find(active_name);
-        return made;
-    }
     void Sort() {  // Default first, then by name
-        // deadpool-port: then the presets in their order (Low to Ultra), then the rest by name.
-        const auto rank = [](const std::string& n) {
-            if (n == "Default") return 0;
-            for (size_t i = 0; i < std::size(kPresets); ++i) if (n == kPresets[i].name) return int(i) + 1;
-            return 100;
-        };
-        std::stable_sort(list.begin(), list.end(), [&](const Profile& a, const Profile& b) {
-            const int ra = rank(a.name), rb = rank(b.name);
-            return ra != rb ? ra < rb : Lower(a.name) < Lower(b.name);
+        std::stable_sort(list.begin(), list.end(), [](const Profile& a, const Profile& b) {
+            const bool da = a.name == "Default", db = b.name == "Default";
+            return da != db ? da : Lower(a.name) < Lower(b.name);
         });
     }
     // "1080p to 1440p, FSR 1.0"
@@ -1521,10 +1513,6 @@ public:
         Ini now;
         settings_.To(now);
         profiles_.Load(places_.data, own_.Get("profile"), now);
-        if (own_.Get("presets") != "1") {  // deadpool-port: Low / Medium / High / Ultra, once
-            profiles_.MakePresets(now);
-            own_.Set("presets", "1");
-        }
         SaveOwn();
         SDL_strlcpy(update_edit_, settings_.update.c_str(), sizeof update_edit_);
         SDL_strlcpy(folder_edit_, settings_.game.c_str(), sizeof folder_edit_);
@@ -1906,6 +1894,41 @@ private:
         else if (focused && explain_.empty()) explain_ = title;
         y_ += row;
     }
+    // deadpool-port: the quality presets, as leaning tiles over the Graphics tab; the one the settings match
+    // is lit (Custom for any other mix). A tile under the mouse shows what it sets in the side panel.
+    void PresetTiles() {
+        if (mode_ != Mode::Tab) return;
+        Text(X() + 4, y_ + 4, "Quality preset", T().soft, SemiBold, 15);
+        y_ += 32;
+        const int now = PresetOf(settings_), n = kCustom + 1;
+        const float gap = 10, h = 66, w = (RowW() - gap * float(n - 1)) / float(n);
+        for (int i = 0; i < n; ++i) {
+            const float x = X() + float(i) * (w + gap);
+            const bool on = i == now;
+            const std::string id = std::string("##preset") + std::to_string(i);
+            if (LeanButton(id.c_str(), x, y_, w, h, on ? T().accent : T().panel, 10) && i < kCustom && !on) {
+                ApplyPreset(settings_, i);
+                changed_ = true;
+            }
+            if (hot_ || (Focused(ImGui::GetItemID()) && GImGui->NavCursorVisible)) preset_hover_ = i;
+            // A level mark at the right, as faint as a watermark: bars for the presets, sliders for Custom.
+            const unsigned mark = on ? T().on_accent : T().text;
+            Lean(y_ + h / 2, [&] {
+                const float bx = x + w - 34, base = y_ + h - 14;
+                if (i < kCustom)
+                    for (int b = 0; b < 4; ++b) Fill(bx + float(b) * 6.5f, base - 10 - 7.0f * float(b), 4.5f, 10 + 7.0f * float(b), mark, 1.5f, b <= i ? 0.5f : 0.14f);
+                else
+                    for (int b = 0; b < 3; ++b) {
+                        const float ly = base - 32 + 12.0f * float(b);
+                        Fill(bx, ly, 24, 3, mark, 1.5f, 0.18f);
+                        Fill(bx + (b == 1 ? 15.0f : b == 2 ? 4.0f : 9.0f), ly - 2.5f, 6, 8, mark, 2, 0.32f);
+                    }
+            });
+            const std::string name = i < kCustom ? kPresets[i].name : "Custom";
+            Text(x + 18, y_ + (h - 24 * kLine[HeavyItalic]) / 2, name, on ? T().on_accent : T().text, HeavyItalic, 24, w - 52);
+        }
+        y_ += h + 14;
+    }
     void Head(const char* text) {
         if (mode_ != Mode::Tab) return;
         y_ += 12;
@@ -2283,6 +2306,7 @@ private:
             return;
         }
         if (tab == 0) {
+            PresetTiles();
             Head("Textures");
             SliderRow("Texture filtering", "Higher keeps floors and walls at an angle sharp further away; lower is a little faster.",
                       &settings_.aniso, kAnisoNames, Count(kAnisoNames), 0);
@@ -2437,7 +2461,7 @@ private:
         if (frames_ <= 3 && !Env("BB_LAUNCHER_SCROLL").empty()) ImGui::SetScrollY(float(std::atoi(Env("BB_LAUNCHER_SCROLL").c_str())));  // development
         const bool finding = Finding(), plain = !finding && !only_;
         const std::string game = settings_.GameName(), screen = settings_.Shown();
-        const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ != 8 ? kTabNames[tab_]
+        const std::string title = finding ? "Settings matching \xE2\x80\x9C" + Trim(find_) + "\xE2\x80\x9D" : only_ ? "Changed settings" : tab_ == 0 ? GraphicsTitle() : tab_ != 8 ? kTabNames[tab_]
                                   : game == screen ? game + " picture, shown at full size" : game + " picture, scaled to " + screen;
         const std::string error = renaming_ ? NameError() : "";
         const std::string note = !error.empty() ? error : !plain || tab_ == 6 ? "" : tab_ > 2 && tab_ != 8 ? "Shared by all profiles. Saves as you change it." : "Saves to " + Active().name + " as you change it.";
@@ -2446,6 +2470,7 @@ private:
         y_ = top;
         rows_ = 0;
         explain_.clear();
+        preset_hover_ = -1;
         if (plain) Tab(tab_);
         else {
             mode_ = finding ? Mode::Find : Mode::Changed;
@@ -2481,6 +2506,12 @@ private:
         if (resettable) TextCentre(rx, y_, rw, 44, reset, !plain && reset_sure_ ? T().bad : hot_ ? T().text : T().soft, SemiBold, 14);
         y_ = std::max(left, y_ + 44 - stick);  // the page's own length, not the panel's place
         EndPage();
+    }
+    // deadpool-port: "High preset on your GeForce RTX 4080" (the card's name when it's known).
+    std::string GraphicsTitle() const {
+        const int now = PresetOf(settings_);
+        const std::string mix = now < kCustom ? std::string(kPresets[now].name) + " preset" : "Your own mix";
+        return card_.empty() ? mix : mix + " on your " + card_;
     }
     // The themes, each drawn as a small window in its own colours.
     void ThemeGrid() {
@@ -2601,9 +2632,22 @@ private:
             pc();
             Explain(std::string("Playing at ") + settings_.GameName(), About("Game resolution"), {});
         } else if (tab_ == 0) {
+            // The preset pointed at, else the one in use: what it sets. Custom lists the settings as they are.
+            const int shown = preset_hover_ >= 0 ? preset_hover_ : PresetOf(settings_);
+            Settings v = settings_;
+            if (shown < kCustom) ApplyPreset(v, shown);
+            int on = 0;
+            for (const bool e : v.effects) on += e ? 1 : 0;
+            const std::vector<Fact> facts = {
+                {"Game resolution", GameSizes(v.render).names[v.size]},
+                {"FPS limit", kFpsNames[v.fps]},
+                {"Texture filtering", kAnisoNames[v.aniso]},
+                {"Texture sharpness", kSharpNames[v.sharp]},
+                {"Effects", on == int(std::size(kEffects)) ? std::string("All on") : on == 0 ? std::string("All off") : std::to_string(on) + " of " + std::to_string(std::size(kEffects)) + " on"}};
             pc();
-            Explain("Graphics", "How textures are filtered and which of the game's own effects it draws. Texture settings take "
-                    "effect the next time the game starts.", {});
+            if (explain_.empty() || About(explain_).empty())
+                Card(shown < kCustom ? kPresets[shown].name : "Custom", shown < kCustom ? kPresets[shown].tagline : "Your own mix of these settings and Display's.", facts);
+            else Explain("", "", {});
         } else if (tab_ == 2) {
             Explain("In the game", "", {{"Port settings", "L3 + R3, or Insert"}});
             Card("In this launcher", "", {{"Pages", "L2 and R2"}, {"Settings tabs", "L1 and R1"}, {"Play", "Start"}});
@@ -3581,6 +3625,7 @@ private:
     Mode mode_ = Mode::Tab;
     std::vector<std::string> monitors_;
     std::string explain_;  // the setting pointed at this frame
+    int preset_hover_ = -1;  // deadpool-port: the preset tile pointed at this frame
     bool show_fps_ = true;
     int fps_box_ = kFpsBoxNormal;
     int primary_ = 0, changed_count_ = 0, rows_ = 0;
